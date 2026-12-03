@@ -38,6 +38,13 @@ export async function resolveConversation(conversationId: string): Promise<Resul
   return run(() => apiFetch(`/conversations/${conversationId}/resolve`, { method: "POST" }));
 }
 
+/** Desconsidera (teste interno, engano, spam): sai da fila sem mensagem ao cliente e não conta nos relatórios. */
+export async function discardConversation(conversationId: string, reason: string): Promise<Result> {
+  const r = reason.trim();
+  if (r.length > 200) return { ok: false, error: "Motivo muito longo (máx. 200)." };
+  return run(() => apiFetch(`/conversations/${conversationId}/discard`, { method: "POST", body: r ? { reason: r } : {} }));
+}
+
 export async function retryMessage(messageId: string): Promise<Result> {
   return run(() => apiFetch(`/messages/${messageId}/retry`, { method: "POST" }));
 }
@@ -72,7 +79,7 @@ export async function reopenConversation(conversationId: string): Promise<Result
     const { supabase, userId } = await me();
     const { error } = await supabase
       .from("conversations")
-      .update({ status: "open", resolved_at: null, assignee_id: userId })
+      .update({ status: "open", resolved_at: null, assignee_id: userId, discarded_at: null, discarded_by: null, discard_reason: null })
       .eq("id", conversationId);
     if (error) {
       if (error.code === "23505") throw new Error("Este contato já tem outra conversa aberta.");

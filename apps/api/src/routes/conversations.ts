@@ -4,11 +4,12 @@ import { renderTemplate } from "@webagent/shared";
 import { db } from "../lib/supabase";
 import { requireSystemRole, requireUser } from "../lib/auth";
 import { badRequest, notFound } from "../lib/errors";
-import { queueText } from "../services/outbound";
+import { CANCELLED_DISCARDED, queueText } from "../services/outbound";
 import { outboundQueue } from "../queues";
 import { loadSystemContext, templateVars } from "../services/automations";
 
 const sendSchema = z.object({ body: z.string().trim().min(1).max(4096) });
+const discardSchema = z.object({ reason: z.string().trim().max(200).optional() });
 
 async function loadConversation(id: string) {
   const { data } = await db
@@ -72,6 +73,43 @@ export async function conversationRoutes(app: FastifyInstance) {
       .eq("id", conv.id);
     await db.from("audit_logs").insert({
       system_id: conv.system_id, actor_id: user.id, action: "conversation.resolve", entity: "conversation", entity_id: conv.id,
+    });
+    return { ok: true };
+  });
+
+  // Desconsidera (teste interno, engano, spam): encerra em silêncio e tira dos relatórios
+  app.post<{ Params: { id: string } }>("/conversations/:id/discard", async (req) => {
+    const user = await requireUser(req);
+    const conv = await loadConversation(req.params.id);
+    await requireSystemRole(user.id, conv.system_id);
+    const { reason } = discardSchema.parse(req.body ?? {});
+    const now = new Date().toISOString();
+
+    const { error } = await db
+      .from("conversations")
+      .update({
+        status: "resolved",
+        resolved_at: conv.status === "resolved" ? undefined : now,
+        unread_count: 0,
+        discarded_at: now,
+        discarded_by: user.id,
+        discard_reason: reason || null,
+        csat_requested_at: null,
+      })
+      .eq("id", conv.id);
+    if (error) throw badRequest("Não foi possível desconsiderar a conversa.");
+
+    // Cancela o que ainda não saiu (boas-vindas, fora do horário…); o worker também confere antes de enviar
+    await db
+      .from("messages")
+      .update({ status: "failed", error: CANCELLED_DISCARDED })
+      .eq("conversation_id", conv.id)
+      .eq("direction", "out")
+      .eq("status", "queued");
+
+    await db.from("audit_logs").insert({
+      system_id: conv.system_id, actor_id: user.id, action: "conversation.discard", entity: "conversation", entity_id: conv.id,
+      metadata: { reason: reason || null, previous_status: conv.status },
     });
     return { ok: true };
   });

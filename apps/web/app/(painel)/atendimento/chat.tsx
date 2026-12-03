@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   AlertCircle,
   ArrowLeft,
+  Ban,
   Check,
   CheckCheck,
   ChevronDown,
@@ -26,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import {
   addInternalNote,
   assignConversation,
+  discardConversation,
   markRead,
   reopenConversation,
   resolveConversation,
@@ -34,7 +36,7 @@ import {
   setConversationStatus,
 } from "@/app/actions/inbox";
 import { ContactPanel } from "./contact-panel";
-import { MESSAGE_SELECT, STATUS_LABEL, contactName, type InboxConversation, type InboxMessage, type QuickReply, type TeamMember } from "./types";
+import { DISCARD_REASONS, MESSAGE_SELECT, contactName, statusOf, type InboxConversation, type InboxMessage, type QuickReply, type TeamMember } from "./types";
 
 const timeFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
@@ -63,10 +65,12 @@ export function Chat({
   const [pending, start] = useTransition();
   const [transferOpen, setTransferOpen] = useState(false);
   const [confirmResolve, setConfirmResolve] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
   const c = conversation;
   const name = contactName(c.contact);
   const resolved = c.status === "resolved";
+  const discarded = !!c.discarded_at;
   const mine = c.assignee_id === me.id;
 
   // Mensagens + tempo real da conversa
@@ -152,7 +156,7 @@ export function Chat({
     return out;
   }, [messages]);
 
-  const st = STATUS_LABEL[c.status];
+  const st = statusOf(c);
   const memberName = (id: string | null) => team.find((t) => t.id === id)?.name ?? null;
 
   return (
@@ -185,9 +189,16 @@ export function Chat({
         {/* Ações */}
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2 sm:px-4">
           {resolved ? (
-            <Button size="sm" variant="secondary" loading={pending} onClick={() => act(() => reopenConversation(c.id), "Conversa reaberta.")}>
-              <RotateCcw className="size-4" /> Reabrir
-            </Button>
+            <>
+              <Button size="sm" variant="secondary" loading={pending} onClick={() => act(() => reopenConversation(c.id), "Conversa reaberta.")}>
+                <RotateCcw className="size-4" /> Reabrir
+              </Button>
+              {!discarded && (
+                <Button size="sm" variant="ghost" className="ml-auto text-muted" onClick={() => setDiscardOpen((o) => !o)} aria-expanded={discardOpen} title="Tirar dos relatórios (teste, engano, spam)">
+                  <Ban className="size-4" /> Desconsiderar
+                </Button>
+              )}
+            </>
           ) : (
             <>
               {!mine && (
@@ -228,7 +239,19 @@ export function Chat({
                   Retomar
                 </Button>
               )}
-              <div className="ml-auto">
+              <div className="ml-auto flex items-center gap-1">
+                {!confirmResolve && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted"
+                    onClick={() => setDiscardOpen((o) => !o)}
+                    aria-expanded={discardOpen}
+                    title="Teste, engano ou spam: encerra sem avisar o cliente e não conta nos relatórios"
+                  >
+                    <Ban className="size-4" /> <span className="hidden sm:inline">Desconsiderar</span>
+                  </Button>
+                )}
                 {confirmResolve ? (
                   <span className="flex items-center gap-2">
                     <span className="hidden text-xs text-muted sm:inline">Envia a mensagem de encerramento.</span>
@@ -238,7 +261,7 @@ export function Chat({
                     <Button size="sm" variant="ghost" onClick={() => setConfirmResolve(false)}>Cancelar</Button>
                   </span>
                 ) : (
-                  <Button size="sm" variant="secondary" onClick={() => setConfirmResolve(true)}>
+                  <Button size="sm" variant="secondary" onClick={() => { setDiscardOpen(false); setConfirmResolve(true); }}>
                     <Check className="size-4" /> Resolver
                   </Button>
                 )}
@@ -246,6 +269,25 @@ export function Chat({
             </>
           )}
         </div>
+
+        {discardOpen && !discarded && (
+          <DiscardPanel
+            pending={pending}
+            onCancel={() => setDiscardOpen(false)}
+            onConfirm={(reason) => {
+              setDiscardOpen(false);
+              act(() => discardConversation(c.id, reason), "Conversa desconsiderada. Não conta nos relatórios.");
+            }}
+          />
+        )}
+        {discarded && (
+          <p className="flex items-center gap-2 border-b border-line bg-surface-2/60 px-3 py-2 text-xs text-muted sm:px-4">
+            <Ban className="size-3.5 shrink-0" aria-hidden />
+            <span>
+              Desconsiderada{c.discard_reason ? ` · ${c.discard_reason}` : ""} — fora dos relatórios e do dashboard. Reabrir volta a contar.
+            </span>
+          </p>
+        )}
 
         {/* Mensagens */}
         <div className="grid-bg flex-1 overflow-y-auto bg-bg px-3 py-4 sm:px-6" aria-live="polite">
@@ -280,6 +322,48 @@ export function Chat({
           <ContactPanel contact={c.contact} systemId={system.id} currentConversationId={c.id} onClose={() => setPanel(false)} onSaved={onChanged} />
         </aside>
       )}
+    </div>
+  );
+}
+
+function DiscardPanel({ pending, onConfirm, onCancel }: { pending: boolean; onConfirm: (reason: string) => void; onCancel: () => void }) {
+  const [reason, setReason] = useState<string>(DISCARD_REASONS[0]);
+  return (
+    <div role="group" aria-label="Desconsiderar conversa" className="flex flex-col gap-2.5 border-b border-line bg-surface-2/60 px-3 py-3 sm:px-4">
+      <p className="text-xs text-muted">
+        Encerra <strong className="text-fg">sem enviar nada ao cliente</strong> (sem encerramento nem pesquisa), cancela mensagens ainda na fila de envio e tira a conversa do dashboard e dos relatórios.
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {DISCARD_REASONS.map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => setReason(r)}
+            aria-pressed={reason === r}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-xs",
+              reason === r ? "border-primary bg-primary/15 text-primary" : "border-line text-muted hover:text-fg",
+            )}
+          >
+            {r}
+          </button>
+        ))}
+        <input
+          value={DISCARD_REASONS.includes(reason as (typeof DISCARD_REASONS)[number]) ? "" : reason}
+          onChange={(e) => setReason(e.target.value)}
+          onFocus={(e) => !e.target.value && setReason("")}
+          maxLength={200}
+          placeholder="Outro motivo (opcional)"
+          aria-label="Outro motivo"
+          className="h-7 min-w-40 flex-1 rounded-full border border-line bg-surface px-3 text-xs focus:border-primary focus:outline-none"
+        />
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancelar</Button>
+        <Button size="sm" variant="danger" loading={pending} onClick={() => onConfirm(reason)}>
+          <Ban className="size-4" /> Desconsiderar
+        </Button>
+      </div>
     </div>
   );
 }

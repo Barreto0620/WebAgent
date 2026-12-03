@@ -6,7 +6,7 @@ import { getBrowserClient } from "@/lib/supabase/client";
 import { cn, initials, timeAgo } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Chat } from "./chat";
-import { CONVERSATION_SELECT, STATUS_LABEL, contactName, type InboxConversation, type QuickReply, type TeamMember } from "./types";
+import { CONVERSATION_SELECT, contactName, statusOf, type InboxConversation, type QuickReply, type TeamMember } from "./types";
 
 type Filter = "queue" | "mine" | "open" | "resolved";
 
@@ -186,7 +186,7 @@ export function Inbox({
           {!loading &&
             visible.map((c) => {
               const name = contactName(c.contact);
-              const st = STATUS_LABEL[c.status];
+              const st = statusOf(c);
               const assignee = memberName(c.assignee_id);
               const waitMin = (Date.now() - new Date(c.created_at).getTime()) / 60000;
               return (
