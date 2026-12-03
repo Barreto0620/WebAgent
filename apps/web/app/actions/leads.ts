@@ -35,6 +35,7 @@ export interface LeadCampaignInput {
   respectDay: boolean;
   followupsEnabled: boolean;
   appendOptout: boolean;
+  withMenu: boolean;
   minIntervalS: number;
   maxIntervalS: number;
   dailyLimit: number;

@@ -5,6 +5,7 @@ import { queueText } from "./outbound";
 import { detectConsentKeyword, loadSystemContext, openState, parseCsat, pickGreeting, templateVars } from "./automations";
 import { isNoInterest } from "@webagent/shared";
 import { onContactReply, onLeadNoInterest } from "./campaigns";
+import { handleBotReply } from "./bot";
 
 interface ChannelRow {
   id: string;
@@ -60,7 +61,7 @@ async function upsertContact(channel: ChannelRow, msg: InboundMessage) {
 async function getOrOpenConversation(channel: ChannelRow, contactId: string, outsideHours: boolean) {
   const { data: active } = await db
     .from("conversations")
-    .select("id, protocol, status, assignee_id, created_at")
+    .select("id, protocol, status, assignee_id, bot_state, created_at")
     .eq("channel_id", channel.id)
     .eq("contact_id", contactId)
     .neq("status", "resolved")
@@ -80,12 +81,12 @@ async function getOrOpenConversation(channel: ChannelRow, contactId: string, out
       status: "queued",
       opened_outside_hours: outsideHours,
     })
-    .select("id, protocol, status, assignee_id, created_at")
+    .select("id, protocol, status, assignee_id, bot_state, created_at")
     .single();
   if (error) {
     const { data: again } = await db
       .from("conversations")
-      .select("id, protocol, status, assignee_id, created_at")
+      .select("id, protocol, status, assignee_id, bot_state, created_at")
       .eq("channel_id", channel.id)
       .eq("contact_id", contactId)
       .neq("status", "resolved")
@@ -291,10 +292,19 @@ export async function handleInbound(channel: ChannelRow, msg: InboundMessage, lo
         ? ctx.settings.opt_out_message
         : "Pronto! Você voltou a receber nossas mensagens automáticas.";
     await queueText({ systemId: channel.system_id, conversationId: conversation.id, body: reply, senderType: "system" });
+    if (keyword === "opt_out" && conversation.status === "bot") {
+      await db.from("conversations").update({ status: "resolved", resolved_at: new Date().toISOString(), unread_count: 0, bot_state: null }).eq("id", conversation.id);
+    }
     return;
   }
 
   if (contact.consent_status === "opt_out") return;
+
+  // Lead conversando com o robô (menu de opções 1, 2, 3...)
+  if (conversation.status === "bot") {
+    await handleBotReply(ctx, conversation, contact, msg, log);
+    return;
+  }
 
   // Boas-vindas ou aviso de fora do horário enquanto a conversa ainda não teve nenhuma resposta
   // (cobre também conversas abertas cuja primeira tentativa falhou)

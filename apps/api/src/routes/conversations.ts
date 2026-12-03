@@ -34,6 +34,7 @@ export async function conversationRoutes(app: FastifyInstance) {
       .from("conversations")
       .update({
         status: "open",
+        bot_state: null,
         assignee_id: conv.assignee_id ?? user.id,
         unread_count: 0,
         ...(conv.first_response_at ? {} : { first_response_at: now }),

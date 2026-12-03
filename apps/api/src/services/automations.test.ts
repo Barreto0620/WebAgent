@@ -22,6 +22,7 @@ const ctx = {
     welcome_cooldown_minutes: 720,
     csat_enabled: true,
     csat_message: "",
+    lead_menu: { enabled: false, start: "inicio", max_fallbacks: 2, fallback: "", fallback_handoff: "", menus: {} },
   },
   hours: [1, 2, 3, 4, 5].map((d) => ({ weekday: d, enabled: true, opens_at: "08:00", closes_at: "18:00" })),
   holidays: [{ date: "2026-12-25", name: "Natal" }],

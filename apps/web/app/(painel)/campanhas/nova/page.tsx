@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import type { LeadMenuConfig } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
 import { CampaignForm } from "./campaign-form";
@@ -14,6 +15,8 @@ export default async function NovaCampanhaPage({ searchParams }: { searchParams:
   if (!canManage(role, "supervisor")) redirect("/dashboard");
   const tipo = (await searchParams).tipo === "optin" ? "optin" : "leads";
 
+  const { data: settingsRow } = await supabase.from("system_settings").select("lead_menu").eq("system_id", active.id).single();
+  const leadMenu = (settingsRow?.lead_menu ?? null) as unknown as LeadMenuConfig | null;
   let tags: { tag: string; count: number }[] = [];
   let optInTotal = 0;
   if (tipo === "optin") {
@@ -28,7 +31,7 @@ export default async function NovaCampanhaPage({ searchParams }: { searchParams:
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={active.name} title="Nova campanha" description="Revise com calma: depois de iniciada, as mensagens não podem ser editadas." />
       <SourceTabs current={tipo} />
-      {tipo === "leads" ? <LeadCampaignForm timezone={active.timezone} /> : <CampaignForm tags={tags} optInTotal={optInTotal} systemName={active.name} />}
+      {tipo === "leads" ? <LeadCampaignForm timezone={active.timezone} leadMenu={leadMenu} systemName={active.name} /> : <CampaignForm tags={tags} optInTotal={optInTotal} systemName={active.name} />}
     </div>
   );
 }

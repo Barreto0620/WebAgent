@@ -58,7 +58,7 @@ export const CONVERSATION_SELECT =
 export const MESSAGE_SELECT = "id, direction, sender_type, sender_id, type, body, media_path, media_mime, status, error, is_internal, created_at";
 
 export const STATUS_LABEL: Record<Enums<"conversation_status">, { label: string; tone: "warning" | "success" | "info" | "neutral" }> = {
-  bot: { label: "Bot", tone: "info" },
+  bot: { label: "Com o robô", tone: "info" },
   queued: { label: "Na fila", tone: "warning" },
   open: { label: "Em atendimento", tone: "success" },
   pending: { label: "Pendente", tone: "info" },

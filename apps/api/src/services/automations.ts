@@ -5,6 +5,7 @@ import {
   firstName,
   renderTemplate,
   type BusinessHoursRule,
+  type LeadMenuConfig,
   type OpenState,
 } from "@webagent/shared";
 import { db } from "../lib/supabase";
@@ -43,6 +44,7 @@ export interface SystemContext {
     welcome_cooldown_minutes: number;
     csat_enabled: boolean;
     csat_message: string;
+    lead_menu: LeadMenuConfig;
   };
   hours: BusinessHoursRule[];
   holidays: { date: string; name: string }[];
@@ -68,7 +70,7 @@ export async function loadSystemContext(systemId: string): Promise<SystemContext
     id: system.id,
     name: system.name,
     timezone: system.timezone,
-    settings,
+    settings: settings as unknown as SystemContext["settings"],
     hours: (hours ?? []).map((h) => ({
       ...h,
       opens_at: h.opens_at.slice(0, 5),

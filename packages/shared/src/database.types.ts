@@ -182,6 +182,7 @@ export type Database = {
       }
       campaigns: {
         Row: {
+          with_menu: boolean
           kind: string
           source_name: string | null
           source_url: string | null
@@ -214,6 +215,7 @@ export type Database = {
           window_start: string
         }
         Insert: {
+          with_menu?: boolean
           kind?: string
           source_name?: string | null
           source_url?: string | null
@@ -246,6 +248,7 @@ export type Database = {
           window_start?: string
         }
         Update: {
+          with_menu?: boolean
           kind?: string
           source_name?: string | null
           source_url?: string | null
@@ -283,6 +286,8 @@ export type Database = {
       }
       campaign_recipients: {
         Row: {
+          funnel: string[]
+          stage: string | null
           lead_name: string | null
           message: string | null
           followups: Json
@@ -302,6 +307,8 @@ export type Database = {
           system_id: string
         }
         Insert: {
+          funnel?: string[]
+          stage?: string | null
           lead_name?: string | null
           message?: string | null
           followups?: Json
@@ -321,6 +328,8 @@ export type Database = {
           system_id: string
         }
         Update: {
+          funnel?: string[]
+          stage?: string | null
           lead_name?: string | null
           message?: string | null
           followups?: Json
@@ -568,6 +577,7 @@ export type Database = {
       }
       conversations: {
         Row: {
+          bot_state: Json | null
           origin: string
           csat_requested_at: string | null
           csat_answered_at: string | null
@@ -589,6 +599,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          bot_state?: Json | null
           origin?: string
           csat_requested_at?: string | null
           csat_answered_at?: string | null
@@ -610,6 +621,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bot_state?: Json | null
           origin?: string
           csat_requested_at?: string | null
           csat_answered_at?: string | null
@@ -886,6 +898,7 @@ export type Database = {
       }
       system_settings: {
         Row: {
+          lead_menu: Json
           csat_enabled: boolean
           csat_message: string
           away_enabled: boolean
@@ -901,6 +914,7 @@ export type Database = {
           welcome_message: string
         }
         Insert: {
+          lead_menu?: Json
           csat_enabled?: boolean
           csat_message?: string
           away_enabled?: boolean
@@ -916,6 +930,7 @@ export type Database = {
           welcome_message?: string
         }
         Update: {
+          lead_menu?: Json
           csat_enabled?: boolean
           csat_message?: string
           away_enabled?: boolean

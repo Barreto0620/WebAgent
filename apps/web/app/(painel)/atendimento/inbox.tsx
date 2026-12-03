@@ -43,7 +43,7 @@ export function Inbox({
 
   const load = useCallback(async () => {
     let query = supabase.from("conversations").select(CONVERSATION_SELECT).eq("system_id", system.id);
-    if (filter === "queue") query = query.in("status", ["queued", "bot"]).order("created_at", { ascending: true });
+    if (filter === "queue") query = query.eq("status", "queued").order("created_at", { ascending: true });
     else if (filter === "mine") query = query.eq("assignee_id", me.id).neq("status", "resolved").order("last_message_at", { ascending: false });
     else if (filter === "open") query = query.neq("status", "resolved").order("last_message_at", { ascending: false });
     else query = query.eq("status", "resolved").order("resolved_at", { ascending: false });
@@ -52,7 +52,7 @@ export function Inbox({
     setLoading(false);
 
     const [qc, mc] = await Promise.all([
-      supabase.from("conversations").select("id", { count: "exact", head: true }).eq("system_id", system.id).in("status", ["queued", "bot"]),
+      supabase.from("conversations").select("id", { count: "exact", head: true }).eq("system_id", system.id).eq("status", "queued"),
       supabase.from("conversations").select("id", { count: "exact", head: true }).eq("system_id", system.id).eq("assignee_id", me.id).neq("status", "resolved"),
     ]);
     setCounts({ queue: qc.count ?? 0, mine: mc.count ?? 0 });
@@ -89,7 +89,8 @@ export function Inbox({
             void loadSelected();
           }, 250);
           const row = payload.new as { status?: string; id?: string } | undefined;
-          if (payload.eventType === "INSERT" && row?.status && ["queued", "bot"].includes(row.status)) notifyNew();
+          // Aviso quando entra alguém na fila (nova conversa ou lead que o robô passou para atendente)
+          if (row?.status === "queued" && (payload.eventType === "INSERT" || (row as { unread_count?: number }).unread_count === 1)) notifyNew();
         })
         .subscribe();
     })();

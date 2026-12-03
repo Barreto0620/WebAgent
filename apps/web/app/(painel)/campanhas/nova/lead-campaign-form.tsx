@@ -2,8 +2,9 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, CalendarDays, FileSpreadsheet, Link2, PhoneCall, ShieldAlert, Upload } from "lucide-react";
-import { buildLeads, capacityPerDay, detectMapping, type LeadOptions, type LeadRow } from "@webagent/shared";
+import { AlertTriangle, Bot, CalendarDays, FileSpreadsheet, Link2, PhoneCall, ShieldAlert, Sparkles, Upload } from "lucide-react";
+import { buildLeads, capacityPerDay, detectMapping, normalizeKey, OPENER_TEMPLATE, renderMenu, type LeadMenuConfig, type LeadOptions, type LeadRow } from "@webagent/shared";
+import Link from "next/link";
 import { createLeadCampaign, readLeadSource } from "@/app/actions/leads";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -33,7 +34,28 @@ function Select({ id, label, value, onChange, options, allowEmpty = true, hint }
   );
 }
 
-export function LeadCampaignForm({ timezone }: { timezone: string }) {
+/** Modelo de abertura recomendado, adaptado às colunas que a planilha tem. */
+function recommendedTemplate(headers: string[], nameCol: string | null) {
+  const find = (...keys: string[]) => headers.find((h) => keys.includes(normalizeKey(h))) ?? null;
+  const nicho = find("nicho", "segmento", "ramo", "categoria");
+  const cidade = find("cidade", "municipio");
+  let t = OPENER_TEMPLATE;
+  t = nameCol ? t.replace("{{Negócio}}", `{{${nameCol}}}`) : t.replace("Falo com a equipe da *{{Negócio}}*?", "Falo com o responsável pela agenda?");
+  if (nicho && cidade) t = t.replace("{{Nicho}}", `{{${nicho}}}`).replace("{{Cidade}}", `{{${cidade}}}`);
+  else t = t.replace(" pesquisando por *{{Nicho}}* em {{Cidade}}", "");
+  return t;
+}
+
+/** Texto com *negrito* do WhatsApp para a prévia. */
+function WaText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*[^*\n]+\*)/g).map((p, i) => (p.startsWith("*") && p.endsWith("*") && p.length > 2 ? <b key={i}>{p.slice(1, -1)}</b> : <span key={i}>{p}</span>))}
+    </>
+  );
+}
+
+export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone: string; leadMenu: LeadMenuConfig | null; systemName: string }) {
   const router = useRouter();
   const [mode, setMode] = useState<"file" | "link">("file");
   const [link, setLink] = useState("");
@@ -44,6 +66,9 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
   const [respectDay, setRespectDay] = useState(true);
   const [followupsEnabled, setFollowupsEnabled] = useState(true);
   const [appendOptout, setAppendOptout] = useState(false);
+  const menuAvailable = Boolean(leadMenu?.enabled && leadMenu.menus[leadMenu.start]);
+  const [withMenu, setWithMenu] = useState(menuAvailable);
+  const menuHasOptout = menuAvailable && leadMenu!.menus[leadMenu!.start]!.options.some((o) => o.action === "optout");
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]["id"]>("safe");
   const [dailyLimit, setDailyLimit] = useState(30);
   const [windowStart, setWindowStart] = useState("09:00");
@@ -71,7 +96,7 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
       if (!name) setName(`Leads ${r.data.sourceName.replace(/\.(xlsx|csv)$/i, "")}`.slice(0, 80));
       // Se as mensagens já oferecem como recusar, não duplica o aviso
       const sample = m.message ? (r.data.rows[0]?.[m.message] ?? "") : "";
-      setAppendOptout(!/interesse|não envio mais|nao envio mais|responda sair/i.test(sample));
+      setAppendOptout(!menuHasOptout && !/interesse|não envio mais|nao envio mais|responda sair/i.test(sample));
       toast.success(`${r.data.rows.length} linhas lidas${r.data.truncated ? " (limite de 5.000)" : ""}.`);
     });
   }
@@ -98,7 +123,8 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
         mapping: opts,
         respectDay: respectDay && Boolean(opts.day),
         followupsEnabled: followupsEnabled && opts.followups.length > 0,
-        appendOptout,
+        appendOptout: appendOptout && !(withMenu && menuHasOptout),
+        withMenu,
         minIntervalS: sp.min,
         maxIntervalS: sp.max,
         dailyLimit,
@@ -174,14 +200,37 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
                   <input type="radio" name="msgmode" checked={opts.messageMode === "template"} onChange={() => setOpts({ ...opts, messageMode: "template" })} className="accent-[var(--primary)]" /> Texto único com variáveis
                 </label>
               </div>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-[13px]">
+                <Sparkles className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">Mensagem de abertura pronta, curta e organizada, montada com as colunas da planilha.</span>
+                <Button size="sm" onClick={() => setOpts({ ...opts, messageMode: "template", template: recommendedTemplate(sheet.headers, opts.name), includeCallScripts: true })}>
+                  Usar modelo recomendado
+                </Button>
+              </div>
               {opts.messageMode === "column" ? (
                 <div className="max-w-sm">
                   <Select id="m-msg" label="Coluna da 1ª mensagem" value={opts.message} onChange={(v) => setOpts({ ...opts, message: v })} options={sheet.headers} />
                 </div>
               ) : (
-                <Field label="Texto" htmlFor="m-tpl" hint={`Use o nome de qualquer coluna entre chaves, ex.: {{${sheet.headers[0]}}}`}>
-                  <Textarea id="m-tpl" value={opts.template} onChange={(e) => setOpts({ ...opts, template: e.target.value })} rows={5} maxLength={3000} />
+                <Field label="Texto" htmlFor="m-tpl" hint={`Use o nome de qualquer coluna entre chaves, ex.: {{${sheet.headers[0]}}}. *asteriscos* = negrito no WhatsApp.`}>
+                  <Textarea id="m-tpl" value={opts.template} onChange={(e) => setOpts({ ...opts, template: e.target.value })} rows={12} maxLength={3000} />
                 </Field>
+              )}
+              {built.leads[0] && (
+                <div className="flex flex-col gap-2">
+                  <p className="text-[13px] font-semibold">Como o primeiro lead vai receber</p>
+                  <div className="grid-bg rounded-xl border border-line bg-bg p-4">
+                    <div className="ml-auto max-w-[min(100%,520px)] rounded-xl rounded-tr-sm bg-[var(--bubble-out)] px-3 py-2 text-[13px] whitespace-pre-wrap">
+                      <WaText
+                        text={[
+                          built.leads[0].message,
+                          withMenu && menuAvailable ? renderMenu(leadMenu!.menus[leadMenu!.start]!, { sistema: systemName }) : "",
+                          appendOptout && !(withMenu && menuHasOptout) ? "Para não receber mais mensagens, responda SAIR." : "",
+                        ].filter(Boolean).join("\n\n")}
+                      />
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
             <div className="grid gap-4 border-t border-line p-5 md:grid-cols-2">
@@ -334,8 +383,27 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
                   </label>
                 )}
                 <label className="flex items-center justify-between gap-3">
-                  <span>Acrescentar “Para não receber mais mensagens, responda SAIR.”</span>
-                  <Switch id="ao" label="Aviso de descadastro" checked={appendOptout} onChange={setAppendOptout} />
+                  <span className="flex items-center gap-2">
+                    <Bot className="size-4 text-primary" aria-hidden />
+                    {menuAvailable ? (
+                      <span>
+                        Enviar menu de opções (1, 2, 3…) e deixar o robô conduzir ·{" "}
+                        <Link href="/menu-leads" className="text-primary hover:underline">editar menu</Link>
+                      </span>
+                    ) : (
+                      <span className="text-muted">
+                        Menu de opções desligado · <Link href="/menu-leads" className="text-primary hover:underline">ativar em Menu de leads</Link>
+                      </span>
+                    )}
+                  </span>
+                  <Switch id="wm" label="Enviar menu de opções" checked={withMenu && menuAvailable} disabled={!menuAvailable} onChange={setWithMenu} />
+                </label>
+                <label className={cn("flex items-center justify-between gap-3", withMenu && menuHasOptout && "opacity-60")}>
+                  <span>
+                    Acrescentar “Para não receber mais mensagens, responda SAIR.”
+                    {withMenu && menuHasOptout && <span className="block text-xs text-muted">Não precisa: o menu já tem a opção “Não tenho interesse”.</span>}
+                  </span>
+                  <Switch id="ao" label="Aviso de descadastro" checked={appendOptout && !(withMenu && menuHasOptout)} disabled={withMenu && menuHasOptout} onChange={setAppendOptout} />
                 </label>
                 <div className="flex flex-wrap items-center gap-4">
                   <label className="flex items-center gap-2"><input type="radio" name="lwhen" checked={when === "now"} onChange={() => setWhen("now")} className="accent-[var(--primary)]" /> Começar agora</label>

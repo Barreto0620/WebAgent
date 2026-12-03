@@ -1,4 +1,5 @@
-import { startOfDayInZone } from "@webagent/shared";
+import { startOfDayInZone, type LeadMenuConfig } from "@webagent/shared";
+import { botVars, withMenu } from "./bot";
 import { campaignText, msUntilWindow, randomDelay, OPT_OUT_FOOTER } from "./campaign-rules";
 import { db } from "../lib/supabase";
 import { scheduleCampaignTick } from "../queues";
@@ -51,24 +52,24 @@ async function bump(campaignId: string, field: "sent" | "failed" | "skipped" | "
   await db.from("campaigns").update({ [field]: current + by } as Record<typeof field, number>).eq("id", campaignId);
 }
 
-async function conversationFor(systemId: string, channelId: string, contactId: string) {
+async function conversationFor(systemId: string, channelId: string, contactId: string): Promise<{ id: string; status: string }> {
   const { data: conv } = await db
     .from("conversations")
-    .select("id")
+    .select("id, status")
     .eq("channel_id", channelId)
     .eq("contact_id", contactId)
     .neq("status", "resolved")
     .maybeSingle();
-  if (conv) return conv.id;
+  if (conv) return conv;
   const { data: protocol, error: pErr } = await db.rpc("next_protocol", { p_system: systemId });
   if (pErr || !protocol) throw pErr ?? new Error("Falha ao gerar protocolo");
   const { data, error } = await db
     .from("conversations")
     .insert({ system_id: systemId, channel_id: channelId, contact_id: contactId, protocol, status: "pending", origin: "campaign" })
-    .select("id")
+    .select("id, status")
     .single();
   if (error) throw error;
-  return data.id;
+  return data;
 }
 
 /** Um passo da campanha: envia 1 mensagem (primeira ou acompanhamento) e agenda o próximo passo. */
@@ -197,11 +198,23 @@ export async function campaignTick(campaignId: string) {
     if (!isFollowup) await bump(c.id, "skipped");
     return scheduleCampaignTick(c.id, 1_000);
   }
-  if (c.append_optout && !isFollowup) text += OPT_OUT_FOOTER;
+  // Menu de opções (1, 2, 3...): vai junto da mensagem e o robô conduz a conversa
+  const { data: settings } = await db.from("system_settings").select("lead_menu").eq("system_id", c.system_id).single();
+  const menuCfg = settings?.lead_menu as unknown as LeadMenuConfig | undefined;
+  const menuOn = Boolean(c.with_menu && menuCfg?.enabled && menuCfg.menus?.[menuCfg.start]);
+  const menuHasOptout = menuOn && menuCfg!.menus[menuCfg!.start]!.options.some((o) => o.action === "optout");
 
   try {
-    const conversationId = await conversationFor(c.system_id, channel.id, item.contact_id);
+    const conv = await conversationFor(c.system_id, channel.id, item.contact_id);
+    // Se um atendente já está conversando com o contato, o robô não interfere
+    const useMenu = menuOn && (conv.status === "pending" || conv.status === "bot");
+    if (useMenu) text = withMenu(text, menuCfg!, menuCfg!.start, botVars(sys.name, contact.name ?? contact.push_name));
+    if (c.append_optout && !isFollowup && !(useMenu && menuHasOptout)) text += OPT_OUT_FOOTER;
+    const conversationId = conv.id;
     const messageId = await queueText({ systemId: c.system_id, conversationId, body: text, senderType: "system" });
+    if (useMenu) {
+      await db.from("conversations").update({ status: "bot", bot_state: { menu: menuCfg!.start, fallbacks: 0 } }).eq("id", conversationId);
+    }
     const sentAt = isFollowup ? (item.sent_at as string) : new Date().toISOString();
     const nextStep = isFollowup ? item.step + 1 : 1;
     const nextFollowup = c.followups_enabled ? followups[nextStep - 1] : undefined;

@@ -27,7 +27,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
 
   const { data: recipients } = await supabase
     .from("campaign_recipients")
-    .select("id, status, error, sent_at, step, replied_at, send_after, next_at, lead_name, contacts!inner(name, push_name, phone, consent_status), messages(status)")
+    .select("id, status, error, sent_at, step, replied_at, send_after, next_at, lead_name, stage, funnel, contacts!inner(name, push_name, phone, consent_status), messages(status)")
     .eq("campaign_id", c.id)
     .order("sent_at", { ascending: false, nullsFirst: false })
     .limit(300);
@@ -42,6 +42,16 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
     }
     if (ms === "failed") delivery.failed++;
   }
+  // Funil do menu de opções (todas as escolhas dos leads desta campanha)
+  const { data: funnelRows } = await supabase.from("campaign_recipients").select("stage, funnel").eq("campaign_id", c.id).not("stage", "is", null).limit(5000);
+  const stageCount = { interessado: 0, quente: 0, sem_interesse: 0 };
+  const choiceCount = new Map<string, number>();
+  for (const r of funnelRows ?? []) {
+    if (r.stage && r.stage in stageCount) stageCount[r.stage as keyof typeof stageCount]++;
+    for (const f of r.funnel ?? []) choiceCount.set(f, (choiceCount.get(f) ?? 0) + 1);
+  }
+  const topChoices = [...choiceCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+
   const st = CAMPAIGN_STATUS[c.status];
   const done = c.sent + c.failed + c.skipped;
   const pct = c.total ? Math.round((done / c.total) * 100) : 0;
@@ -95,6 +105,45 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
         </dl>
       </Card>
 
+      {isLeads && c.with_menu && (
+        <Card>
+          <CardHeader title="Funil do menu" description="O que os leads escolheram nas opções enviadas pelo robô." />
+          <div className="grid gap-4 p-5 md:grid-cols-[1fr_1.2fr]">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-2">
+              {[
+                { label: "Responderam", value: c.replied, tone: "" },
+                { label: "Interessados", value: stageCount.interessado, tone: "text-sky-500" },
+                { label: "Quentes (atendente)", value: stageCount.quente, tone: "text-primary" },
+                { label: "Sem interesse", value: stageCount.sem_interesse, tone: "text-danger" },
+              ].map((k) => (
+                <div key={k.label} className="rounded-xl bg-surface-2 p-3">
+                  <dt className="text-xs text-muted">{k.label}</dt>
+                  <dd className={`font-display text-2xl font-extrabold tabular ${k.tone}`}>{k.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">Opções mais escolhidas</p>
+              {topChoices.length === 0 ? (
+                <p className="text-sm text-muted">Ainda ninguém escolheu uma opção.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {topChoices.map(([label, n]) => {
+                    const pct = Math.round((n / Math.max(1, topChoices[0]![1])) * 100);
+                    return (
+                      <li key={label} className="text-[13px]">
+                        <div className="mb-1 flex justify-between gap-2"><span className="truncate">{label}</span><b className="tabular">{n}</b></div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+        </Card>
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_1.4fr]">
         <Card>
           <CardHeader
@@ -127,7 +176,9 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
               const ms = (r.messages as unknown as { status: string } | null)?.status;
               let label = r.status === "pending" ? "Na fila" : r.status === "skipped" ? "Pulado" : r.status === "failed" ? "Falhou" : ms === "read" ? "Lida" : ms === "delivered" ? "Entregue" : ms === "failed" ? "Falhou" : "Enviada";
               if (r.replied_at) label = ct.consent_status === "opt_out" ? "Sem interesse" : "Respondeu";
-              const tone = label === "Falhou" || label === "Sem interesse" ? "danger" : label === "Respondeu" || label === "Lida" || label === "Entregue" ? "success" : label === "Na fila" ? "neutral" : label === "Pulado" ? "warning" : "info";
+              if (r.stage === "quente") label = "Lead quente";
+              else if (r.stage === "interessado" && ct.consent_status !== "opt_out") label = "Interessado";
+              const tone = label === "Falhou" || label === "Sem interesse" ? "danger" : label === "Lead quente" || label === "Interessado" || label === "Respondeu" || label === "Lida" || label === "Entregue" ? "success" : label === "Na fila" ? "neutral" : label === "Pulado" ? "warning" : "info";
               const stepLabel = isLeads && r.step > 1 ? `+${r.step - 1} acomp.` : null;
               return (
                 <li key={r.id} className="flex flex-wrap items-center gap-x-3 px-5 py-2.5">
