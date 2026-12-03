@@ -206,8 +206,9 @@ export async function campaignTick(campaignId: string) {
 
   try {
     const conv = await conversationFor(c.system_id, channel.id, item.contact_id);
-    // Se um atendente já está conversando com o contato, o robô não interfere
-    const useMenu = menuOn && (conv.status === "pending" || conv.status === "bot");
+    // O robô só fica de fora quando um atendente está conversando agora ("open").
+    // Conversa nova, pendente, na fila ou já com o robô: o menu vai junto e o robô conduz.
+    const useMenu = menuOn && conv.status !== "open";
     if (useMenu) text = withMenu(text, menuCfg!, menuCfg!.start, botVars(sys.name, contact.name ?? contact.push_name));
     if (c.append_optout && !isFollowup && !(useMenu && menuHasOptout)) text += OPT_OUT_FOOTER;
     const conversationId = conv.id;
