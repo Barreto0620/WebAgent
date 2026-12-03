@@ -2,8 +2,8 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarDays, FileSpreadsheet, Link2, ShieldAlert, Upload } from "lucide-react";
-import { buildLeads, detectMapping, type LeadOptions, type LeadRow } from "@webagent/shared";
+import { AlertTriangle, CalendarDays, FileSpreadsheet, Link2, PhoneCall, ShieldAlert, Upload } from "lucide-react";
+import { buildLeads, capacityPerDay, detectMapping, type LeadOptions, type LeadRow } from "@webagent/shared";
 import { createLeadCampaign, readLeadSource } from "@/app/actions/leads";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -79,7 +79,8 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
   const built = useMemo(() => (sheet && opts ? buildLeads(sheet.rows, opts, new Date(), timezone) : null), [sheet, opts, timezone]);
   const sp = SPEEDS.find((s) => s.id === speed)!;
   const leadsCount = built?.leads.length ?? 0;
-  const perDay = Math.min(dailyLimit, Math.floor(((Number(windowEnd.slice(0, 2)) - Number(windowStart.slice(0, 2))) * 3600) / ((sp.min + sp.max) / 2)));
+  const windowInvalid = windowEnd <= windowStart;
+  const perDay = capacityPerDay(windowStart, windowEnd, (sp.min + sp.max) / 2, dailyLimit);
   const byDay = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of built?.leads ?? []) m.set(l.sendAfter ?? "", (m.get(l.sendAfter ?? "") ?? 0) + 1);
@@ -255,6 +256,46 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
               </table>
             </div>
             {leadsCount > 6 && <p className="border-t border-line px-5 py-2 text-xs text-muted">+ {leadsCount - 6} leads</p>}
+            {leadsCount === 0 && (
+              <p className="flex items-start gap-2 border-t border-line bg-danger/5 px-5 py-3 text-[13px] text-danger">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                Nenhuma linha ficou pronta para envio, por isso o botão de iniciar está desativado. Veja abaixo o motivo de cada linha e ajuste as colunas ou a planilha.
+              </p>
+            )}
+            {built.callScripts > 0 && (
+              <div className="flex flex-col gap-2 border-t border-line bg-gold/5 px-5 py-3 text-[13px]">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="flex items-start gap-2">
+                    <PhoneCall className="mt-0.5 size-4 shrink-0 text-gold" aria-hidden />
+                    <span>
+                      <b>{built.callScripts} linha(s) com roteiro de ligação</b> na coluna de mensagem (texto começando com “[Ligação]”). Esse texto foi escrito para falar
+                      por telefone. Para WhatsApp, o ideal é trocar a mensagem na planilha.
+                    </span>
+                  </p>
+                  <Switch
+                    id="inc-call"
+                    label="Incluir linhas de roteiro de ligação"
+                    checked={Boolean(opts.includeCallScripts)}
+                    onChange={(v) => setOpts({ ...opts, includeCallScripts: v })}
+                  />
+                </div>
+                <p className="text-xs text-muted">Ativando, essas linhas entram e a marcação “[Ligação]” é retirada do começo do texto. Confira a prévia antes de iniciar.</p>
+              </div>
+            )}
+            {built.skipped.length > 0 && (
+              <details className="border-t border-line px-5 py-3 text-[13px]">
+                <summary className="cursor-pointer font-semibold text-muted hover:text-fg">Ver linhas ignoradas ({built.skipped.length})</summary>
+                <ul className="mt-2 max-h-56 divide-y divide-line overflow-y-auto">
+                  {built.skipped.map((r, i) => (
+                    <li key={i} className="flex flex-wrap items-center gap-x-3 py-1.5">
+                      <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                      <span className="text-xs text-muted tabular">{r.phone || "sem telefone"}</span>
+                      <Badge tone="warning">{r.reason}</Badge>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </Card>
 
           <Card>
@@ -278,10 +319,13 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
                 <Field label="Enviar a partir de" htmlFor="lc-ws">
                   <Input id="lc-ws" type="time" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} />
                 </Field>
-                <Field label="Até" htmlFor="lc-we">
-                  <Input id="lc-we" type="time" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} />
+                <Field label="Até" htmlFor="lc-we" error={windowInvalid ? "Precisa ser depois do horário inicial (ex.: 09:00 até 18:00)." : undefined}>
+                  <Input id="lc-we" type="time" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} aria-invalid={windowInvalid} className={windowInvalid ? "border-danger" : undefined} />
                 </Field>
               </div>
+              {!windowInvalid && leadsCount > 0 && (
+                <p className="text-xs text-muted">Com estes ajustes cabem cerca de <b className="text-fg tabular">{perDay}</b> envios por dia.</p>
+              )}
               <div className="flex flex-col gap-3 text-sm">
                 {opts.day && (
                   <label className="flex items-center justify-between gap-3">
@@ -299,7 +343,7 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
                   {when === "later" && <Input type="datetime-local" aria-label="Início" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="h-9 w-auto" />}
                 </div>
               </div>
-              {maxPerDay > perDay && respectDay && (
+              {!windowInvalid && perDay > 0 && maxPerDay > perDay && respectDay && (
                 <p className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs text-gold">
                   Um dos dias tem {maxPerDay} leads, mas com estes ajustes cabem cerca de {perDay} por dia. O que sobrar vai para o dia seguinte.
                 </p>
@@ -314,11 +358,21 @@ export function LeadCampaignForm({ timezone }: { timezone: string }) {
                 <ShieldAlert className="size-5 shrink-0 text-gold" aria-hidden />
                 <p className="text-muted">Mensagem para quem não conhece o número é o maior risco de bloqueio. Use velocidade Segura, limite baixo nos primeiros dias e acompanhe as respostas.</p>
               </div>
+              {(() => {
+                const pend = [
+                  !leadsCount && "nenhum lead pronto (veja o passo 2)",
+                  windowInvalid && "horário de envio inválido",
+                  name.trim().length < 2 && "dê um nome à campanha",
+                  !legal && "marque a confirmação acima",
+                  when === "later" && !scheduledAt && "escolha a data de início",
+                ].filter(Boolean);
+                return pend.length ? <p className="text-right text-xs text-gold">Para iniciar: {pend.join(" · ")}.</p> : null;
+              })()}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="secondary" loading={saving} disabled={!leadsCount || !legal || name.trim().length < 2} onClick={() => save(false)}>
+                <Button variant="secondary" loading={saving} disabled={!leadsCount || !legal || windowInvalid || name.trim().length < 2} onClick={() => save(false)}>
                   Salvar rascunho
                 </Button>
-                <Button loading={saving} disabled={!leadsCount || !legal || name.trim().length < 2 || (when === "later" && !scheduledAt)} onClick={() => save(true)}>
+                <Button loading={saving} disabled={!leadsCount || !legal || windowInvalid || name.trim().length < 2 || (when === "later" && !scheduledAt)} onClick={() => save(true)}>
                   {when === "later" ? "Agendar campanha" : `Iniciar com ${leadsCount} leads`}
                 </Button>
               </div>

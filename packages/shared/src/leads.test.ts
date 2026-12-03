@@ -41,7 +41,7 @@ test("não tenho interesse", () => {
   assert.equal(isNoInterest("não sei se tenho interesse, me explica melhor"), false);
 });
 
-import { buildLeads, googleSheetsCsvUrl, parseCsv, tableToRows } from "./leads";
+import { buildLeads, capacityPerDay, googleSheetsCsvUrl, parseCsv, tableToRows } from "./leads";
 
 test("csv com aspas e quebra de linha", () => {
   const t = parseCsv('Nome;Telefone;Mensagem\n"Ana";"(11) 98888-7777";"Olá\nAna, tudo bem?"\n');
@@ -72,4 +72,26 @@ test("monta leads filtrando canal e ligação", () => {
   assert.equal(r.leads[0]!.sendAfter, "2026-11-26T03:00:00.000Z");
   assert.deepEqual(r.leads[0]!.followups, [{ afterDays: 3, text: "Reforçando..." }, { afterDays: 7, text: "Última mensagem" }]);
   assert.equal(r.ignored.reduce((a, b) => a + b.count, 0), 2);
+});
+
+test("roteiro de ligação: ignora por padrão e inclui quando pedido", () => {
+  const { rows } = tableToRows([
+    ["Negócio", "Telefone", "Mensagem 1"],
+    ["Clínica", "(11) 98888-1111", "[Ligação] Bom dia! Falo com quem cuida da agenda?"],
+  ]);
+  const m = detectMapping(Object.keys(rows[0]!));
+  const base = { ...m, channelValue: "", messageMode: "column" as const, template: "" };
+  const a = buildLeads(rows, base, new Date(), "America/Sao_Paulo");
+  assert.equal(a.leads.length, 0);
+  assert.equal(a.callScripts, 1);
+  assert.deepEqual(a.skipped[0], { name: "Clínica", phone: "(11) 98888-1111", reason: "roteiro de ligação" });
+  const b = buildLeads(rows, { ...base, includeCallScripts: true }, new Date(), "America/Sao_Paulo");
+  assert.equal(b.leads.length, 1);
+  assert.equal(b.leads[0]!.message, "Bom dia! Falo com quem cuida da agenda?");
+});
+
+test("capacidade diária", () => {
+  assert.equal(capacityPerDay("09:00", "18:00", 82.5, 30), 30);
+  assert.equal(capacityPerDay("09:00", "03:00", 20, 30), 0);
+  assert.equal(capacityPerDay("09:00", "09:30", 60, 100), 30);
 });

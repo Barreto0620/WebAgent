@@ -112,7 +112,17 @@ export interface LeadOptions extends LeadMapping {
   /** "column": mensagem vem da coluna; "template": texto único com {{Coluna}} */
   messageMode: "column" | "template";
   template: string;
+  /** Incluir linhas cuja mensagem é roteiro de ligação ("[Ligação] ..."), tirando a marcação. */
+  includeCallScripts?: boolean;
 }
+
+export interface SkippedRow {
+  name: string;
+  phone: string;
+  reason: string;
+}
+
+const CALL_SCRIPT = /^\s*\[(liga[cç][aã]o|ligar)\]\s*/i;
 
 export interface BuiltLead {
   phone: string;
@@ -124,41 +134,67 @@ export interface BuiltLead {
 }
 
 /** Aplica o mapeamento: filtra canal, monta mensagem e acompanhamentos de cada linha. */
-export function buildLeads(rows: LeadRow[], o: LeadOptions, now: Date, timeZone: string): { leads: BuiltLead[]; ignored: { reason: string; count: number }[] } {
+export function buildLeads(
+  rows: LeadRow[],
+  o: LeadOptions,
+  now: Date,
+  timeZone: string,
+): { leads: BuiltLead[]; ignored: { reason: string; count: number }[]; skipped: SkippedRow[]; callScripts: number } {
   const reasons = new Map<string, number>();
-  const skip = (r: string) => reasons.set(r, (reasons.get(r) ?? 0) + 1);
+  const skipped: SkippedRow[] = [];
   const leads: BuiltLead[] = [];
   const wanted = o.channelValue.trim().toLowerCase();
+  let callScripts = 0;
 
   for (const row of rows) {
+    const name = (o.name ? row[o.name] : "")?.trim() ?? "";
+    const phone = (o.phone ? row[o.phone] : "")?.trim() ?? "";
+    const skip = (reason: string) => {
+      reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+      if (skipped.length < 300) skipped.push({ name: name || "(sem nome)", phone, reason });
+    };
     if (o.channel && wanted && !(row[o.channel] ?? "").toLowerCase().includes(wanted)) {
       skip(`canal diferente de "${o.channelValue}"`);
       continue;
     }
-    const phone = (o.phone ? row[o.phone] : "")?.trim() ?? "";
     if (!phone) {
       skip("sem telefone");
       continue;
     }
-    const message = (o.messageMode === "template" ? renderRow(o.template, row) : o.message ? (row[o.message] ?? "") : "").trim();
+    let message = (o.messageMode === "template" ? renderRow(o.template, row) : o.message ? (row[o.message] ?? "") : "").trim();
     if (!message) {
       skip("sem mensagem");
       continue;
     }
-    if (/^\[(liga[cç][aã]o|ligar)\]/i.test(message)) {
-      skip("roteiro de ligação");
-      continue;
+    if (CALL_SCRIPT.test(message)) {
+      callScripts++;
+      if (!o.includeCallScripts) {
+        skip("roteiro de ligação");
+        continue;
+      }
+      message = message.replace(CALL_SCRIPT, "").trim();
     }
     leads.push({
       phone,
-      name: (o.name ? row[o.name] : null)?.trim() || null,
+      name: name || null,
       message,
       sendAfter: o.day ? parseLeadDay(row[o.day], now, timeZone) : null,
       followups: o.followups.map((f) => ({ afterDays: f.afterDays, text: (row[f.column] ?? "").trim() })).filter((f) => f.text),
       row,
     });
   }
-  return { leads, ignored: [...reasons.entries()].map(([reason, count]) => ({ reason, count })) };
+  return { leads, ignored: [...reasons.entries()].map(([reason, count]) => ({ reason, count })), skipped, callScripts };
+}
+
+/** Quantos envios cabem por dia na janela, dado o intervalo médio (em segundos). */
+export function capacityPerDay(windowStart: string, windowEnd: string, avgIntervalS: number, dailyLimit: number): number {
+  const toMin = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+  const minutes = toMin(windowEnd) - toMin(windowStart);
+  if (minutes <= 0 || avgIntervalS <= 0) return 0;
+  return Math.max(0, Math.min(dailyLimit, Math.floor((minutes * 60) / avgIntervalS)));
 }
 
 /** Converte link de compartilhamento do Google Planilhas em link de exportação CSV da aba indicada. */
