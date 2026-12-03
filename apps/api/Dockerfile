@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Contexto: raiz do repositório
-FROM node:22-alpine AS base
+FROM public.ecr.aws/docker/library/node:22-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
@@ -16,7 +16,7 @@ RUN pnpm --filter @webagent/api build \
  && pnpm --filter @webagent/api deploy --prod --legacy /out \
  && cp -r apps/api/dist /out/dist
 
-FROM node:22-alpine AS runtime
+FROM public.ecr.aws/docker/library/node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
