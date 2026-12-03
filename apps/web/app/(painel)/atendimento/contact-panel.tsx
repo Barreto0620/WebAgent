@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { initials, timeAgo } from "@/lib/utils";
-import { STATUS_LABEL, contactName, type InboxContact } from "./types";
+import { STATUS_LABEL, contactName, statusOf, type InboxContact } from "./types";
 
 const CONSENT = {
   opt_in: { tone: "success" as const, label: "Aceita mensagens" },
@@ -37,7 +37,7 @@ export function ContactPanel({
   const [phone, setPhone] = useState<string | null>(null);
   const [consentMode, setConsentMode] = useState<null | "opt_in" | "opt_out">(null);
   const [evidence, setEvidence] = useState("");
-  const [history, setHistory] = useState<{ id: string; protocol: string; status: keyof typeof STATUS_LABEL; created_at: string }[]>([]);
+  const [history, setHistory] = useState<{ id: string; protocol: string; status: keyof typeof STATUS_LABEL; created_at: string; discarded_at: string | null }[]>([]);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -48,7 +48,7 @@ export function ContactPanel({
   useEffect(() => {
     supabase
       .from("conversations")
-      .select("id, protocol, status, created_at")
+      .select("id, protocol, status, created_at, discarded_at")
       .eq("contact_id", contact.id)
       .order("created_at", { ascending: false })
       .limit(10)
@@ -207,7 +207,7 @@ export function ContactPanel({
                 <Link href={`/atendimento?c=${h.id}`} className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-surface-2">
                   <span className="font-mono">{h.protocol}</span>
                   <span className="flex items-center gap-2 text-muted">
-                    {h.id === currentConversationId ? <Badge tone="success">atual</Badge> : <Badge tone={STATUS_LABEL[h.status].tone}>{STATUS_LABEL[h.status].label}</Badge>}
+                    {h.id === currentConversationId ? <Badge tone="success">atual</Badge> : <Badge tone={statusOf(h).tone}>{statusOf(h).label}</Badge>}
                     {timeAgo(h.created_at)}
                   </span>
                 </Link>

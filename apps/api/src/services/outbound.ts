@@ -38,20 +38,28 @@ export async function queueText(p: QueueTextParams) {
   return data.id;
 }
 
+export const CANCELLED_DISCARDED = "Cancelada: conversa desconsiderada.";
+
 /** Executado pelo worker: envia de fato pela Evolution. */
 export async function deliverMessage(messageId: string) {
   const { data: msg, error } = await db
     .from("messages")
-    .select("id, body, status, conversation_id, conversations!inner(id, channel_id, contacts!inner(phone), channels!inner(instance_name, status))")
+    .select("id, body, status, conversation_id, conversations!inner(id, channel_id, discarded_at, contacts!inner(phone), channels!inner(instance_name, status))")
     .eq("id", messageId)
     .single();
   if (error || !msg) throw new Error(`Mensagem ${messageId} não encontrada`);
   if (msg.status !== "queued" && msg.status !== "failed") return; // já enviada
 
   const conv = msg.conversations as unknown as {
+    discarded_at: string | null;
     contacts: { phone: string };
     channels: { instance_name: string; status: string };
   };
+  // Conversa desconsiderada (teste/engano): nada mais sai para o contato
+  if (conv.discarded_at) {
+    await db.from("messages").update({ status: "failed", error: CANCELLED_DISCARDED }).eq("id", messageId);
+    return;
+  }
   if (conv.channels.status !== "connected") {
     const reason = "WhatsApp desconectado. Reconecte o número em Canais e reenvie.";
     await db.from("messages").update({ status: "failed", error: reason }).eq("id", messageId);

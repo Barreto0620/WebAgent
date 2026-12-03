@@ -21,6 +21,8 @@ export interface InboxConversation {
   last_message_preview: string | null;
   created_at: string;
   opened_outside_hours: boolean;
+  discarded_at: string | null;
+  discard_reason: string | null;
   contact: InboxContact;
 }
 
@@ -53,7 +55,7 @@ export interface QuickReply {
 }
 
 export const CONVERSATION_SELECT =
-  "id, protocol, status, assignee_id, unread_count, last_message_at, last_message_preview, created_at, opened_outside_hours, contact:contacts!inner(id, name, push_name, phone, email, notes, tags, consent_status)";
+  "id, protocol, status, assignee_id, unread_count, last_message_at, last_message_preview, created_at, opened_outside_hours, discarded_at, discard_reason, contact:contacts!inner(id, name, push_name, phone, email, notes, tags, consent_status)";
 
 export const MESSAGE_SELECT = "id, direction, sender_type, sender_id, type, body, media_path, media_mime, status, error, is_internal, created_at";
 
@@ -64,6 +66,15 @@ export const STATUS_LABEL: Record<Enums<"conversation_status">, { label: string;
   pending: { label: "Pendente", tone: "info" },
   resolved: { label: "Resolvida", tone: "neutral" },
 };
+
+/** Rótulo considerando o descarte (conversa de teste/engano fica "resolved" no banco). */
+export function statusOf(c: Pick<InboxConversation, "status" | "discarded_at">) {
+  return c.discarded_at ? DISCARDED_LABEL : STATUS_LABEL[c.status];
+}
+export const DISCARDED_LABEL = { label: "Desconsiderada", tone: "neutral" as const };
+
+/** Motivos rápidos para desconsiderar. */
+export const DISCARD_REASONS = ["Teste interno", "Número errado / engano", "Spam"] as const;
 
 export function contactName(c: Pick<InboxContact, "name" | "push_name">) {
   return c.name || c.push_name || "Sem nome";

@@ -586,6 +586,9 @@ export type Database = {
           contact_id: string
           created_at: string
           csat_score: number | null
+          discarded_at: string | null
+          discarded_by: string | null
+          discard_reason: string | null
           first_response_at: string | null
           id: string
           last_message_at: string
@@ -608,6 +611,9 @@ export type Database = {
           contact_id: string
           created_at?: string
           csat_score?: number | null
+          discarded_at?: string | null
+          discarded_by?: string | null
+          discard_reason?: string | null
           first_response_at?: string | null
           id?: string
           last_message_at?: string
@@ -630,6 +636,9 @@ export type Database = {
           contact_id?: string
           created_at?: string
           csat_score?: number | null
+          discarded_at?: string | null
+          discarded_by?: string | null
+          discard_reason?: string | null
           first_response_at?: string | null
           id?: string
           last_message_at?: string
