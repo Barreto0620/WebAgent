@@ -1,4 +1,4 @@
-import type { Enums } from "@webagent/shared";
+import { maskPhone, type Enums } from "@webagent/shared";
 
 export interface InboxContact {
   id: string;
@@ -78,4 +78,9 @@ export const DISCARD_REASONS = ["Teste interno", "Número errado / engano", "Spa
 
 export function contactName(c: Pick<InboxContact, "name" | "push_name">) {
   return c.name || c.push_name || "Sem nome";
+}
+
+/** Rótulo na tela: nome, nome do WhatsApp ou, sem nenhum dos dois, o número mascarado (LGPD). */
+export function contactLabel(c: Pick<InboxContact, "name" | "push_name" | "phone">) {
+  return c.name || c.push_name || maskPhone(c.phone);
 }

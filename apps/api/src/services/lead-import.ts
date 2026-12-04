@@ -52,9 +52,14 @@ export async function addLeads(campaign: { id: string; system_id: string }, lead
       if (error) throw error;
       for (const c of created ?? []) byPhone.set(c.phone, c);
     }
-    // Etiqueta os contatos que já existiam
+    // Contatos que já existiam: etiqueta e, se ainda não têm nome, usa o nome da planilha
+    const leadName = new Map(chunk.map((l) => [l.phoneE164, l.name?.trim().slice(0, 120) || null]));
     for (const c of existing ?? []) {
-      if (!c.tags.includes(tag)) await db.from("contacts").update({ tags: [...new Set([...c.tags, "lead", tag])] }).eq("id", c.id);
+      const patch: { tags?: string[]; name?: string } = {};
+      if (!c.tags.includes(tag)) patch.tags = [...new Set([...c.tags, "lead", tag])];
+      const name = leadName.get(c.phone);
+      if (!c.name?.trim() && name) patch.name = name;
+      if (Object.keys(patch).length) await db.from("contacts").update(patch).eq("id", c.id);
     }
 
     const rows = chunk.map((l) => {

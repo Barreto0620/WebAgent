@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Clock, MessageCircle, MessagesSquare, PlugZap, Timer, CheckCheck } from "lucide-react";
-import { hourInZone, startOfDayInZone } from "@webagent/shared";
+import { hourInZone, maskPhone, startOfDayInZone } from "@webagent/shared";
 import { getSession } from "@/lib/session";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +37,7 @@ export default async function DashboardPage() {
     supabase.from("conversations").select("id", { count: "exact", head: true }).eq("system_id", active.id).neq("origin", "campaign").is("discarded_at", null).gte("created_at", yesterday).lt("created_at", since),
     supabase
       .from("conversations")
-      .select("id, protocol, last_message_at, last_message_preview, created_at, contacts!inner(name, push_name)")
+      .select("id, protocol, last_message_at, last_message_preview, created_at, contacts!inner(name, push_name, phone)")
       .eq("system_id", active.id)
       .eq("status", "queued")
       .order("created_at", { ascending: true })
@@ -129,8 +129,8 @@ export default async function DashboardPage() {
           ) : (
             <ul className="divide-y divide-line">
               {queueRows.map((c) => {
-                const contact = c.contacts as unknown as { name: string | null; push_name: string | null };
-                const name = contact.name ?? contact.push_name ?? "Sem nome";
+                const contact = c.contacts as unknown as { name: string | null; push_name: string | null; phone: string };
+                const name = contact.name || contact.push_name || maskPhone(contact.phone);
                 const waitMin = (Date.now() - new Date(c.created_at).getTime()) / 60000;
                 return (
                   <li key={c.id}>

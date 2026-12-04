@@ -10,6 +10,8 @@ export interface InboundMessage {
   phone: string;
   fromMe: boolean;
   pushName?: string;
+  /** JIDs do contato (o @lid e o número), para buscar o nome na Evolution quando o webhook não traz */
+  jids: string[];
   type: Enums<"message_type">;
   body: string | null;
   mimetype?: string;
@@ -36,6 +38,14 @@ export function resolvePhone(key: AnyRecord, data: AnyRecord): string | null {
   }
   if (typeof key.remoteJid === "string" && key.remoteJid.endsWith("@c.us")) return phoneFromJid(key.remoteJid);
   return null;
+}
+
+/** Nome de exibição do WhatsApp; descarta vazio e só pontuação (ex.: "?", "."). */
+export function cleanName(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.trim().slice(0, 120);
+  if (!t || (/^[\p{P}\p{S}\s]+$/u.test(t) && !/\p{Extended_Pictographic}/u.test(t))) return undefined;
+  return t;
 }
 
 export function extractContent(message: AnyRecord | undefined): { type: InboundMessage["type"]; body: string | null; mimetype?: string } {
@@ -78,7 +88,11 @@ export function parseMessagesUpsert(data: AnyRecord): InboundMessage | null {
     externalId: String(key.id),
     phone,
     fromMe: Boolean(key.fromMe),
-    pushName: typeof data.pushName === "string" && data.pushName.trim() ? data.pushName.trim() : undefined,
+    // Mensagens enviadas por nós trazem o NOSSO nome em pushName: só vale para recebidas
+    pushName: key.fromMe ? undefined : (cleanName(data.pushName) ?? cleanName(data.verifiedBizName)),
+    jids: [key.remoteJid, key.remoteJidAlt, key.senderPn, data.senderPn].filter(
+      (j, i, all): j is string => typeof j === "string" && isDirectChat(j) && all.indexOf(j) === i,
+    ),
     type: content.type,
     body: content.body,
     mimetype: content.mimetype,

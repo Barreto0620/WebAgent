@@ -6,7 +6,7 @@ import { getBrowserClient } from "@/lib/supabase/client";
 import { cn, initials, timeAgo } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Chat } from "./chat";
-import { CONVERSATION_SELECT, contactName, statusOf, type InboxConversation, type QuickReply, type TeamMember } from "./types";
+import { CONVERSATION_SELECT, contactLabel, contactName, statusOf, type InboxConversation, type QuickReply, type TeamMember } from "./types";
 
 type Filter = "queue" | "mine" | "open" | "resolved";
 
@@ -186,7 +186,8 @@ export function Inbox({
           )}
           {!loading &&
             visible.map((c) => {
-              const name = contactName(c.contact);
+              const name = contactLabel(c.contact);
+              const named = Boolean(c.contact.name || c.contact.push_name);
               const st = statusOf(c);
               const assignee = memberName(c.assignee_id);
               const waitMin = (Date.now() - new Date(c.created_at).getTime()) / 60000;
@@ -200,7 +201,7 @@ export function Inbox({
                       selectedId === c.id && "bg-surface-2 shadow-[inset_2px_0_0_var(--primary)]",
                     )}
                   >
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-3 text-xs font-bold text-primary">{initials(name)}</span>
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-3 text-xs font-bold text-primary">{named ? initials(name) : "#"}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className={cn("truncate text-sm", c.unread_count > 0 ? "font-bold" : "font-semibold")}>{name}</span>

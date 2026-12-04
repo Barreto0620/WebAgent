@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import { db } from "../lib/supabase";
-import { previewFor, type InboundMessage } from "../evolution/parse";
+import { cleanName, previewFor, type InboundMessage } from "../evolution/parse";
+import { evolution } from "../evolution/client";
 import { queueText } from "./outbound";
 import { detectConsentKeyword, loadSystemContext, openState, parseCsat, pickGreeting, templateVars } from "./automations";
 import { isNoInterest } from "@webagent/shared";
@@ -14,6 +15,30 @@ interface ChannelRow {
 }
 
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+
+/** Última tentativa de buscar o nome na Evolution por contato (evita consultar a cada mensagem). */
+const nameLookups = new Map<string, number>();
+const NAME_RETRY_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Webhook sem pushName (comum com o endereçamento @lid): busca o nome que a Evolution
+ * guardou para o contato. Nunca derruba o recebimento da mensagem.
+ */
+async function fillMissingName(channel: ChannelRow, contact: { id: string; name: string | null; push_name: string | null }, msg: InboundMessage, log: FastifyBaseLogger) {
+  if (msg.fromMe || msg.pushName || contact.name || contact.push_name || !msg.jids.length) return;
+  const last = nameLookups.get(contact.id);
+  if (last && Date.now() - last < NAME_RETRY_MS) return;
+  nameLookups.set(contact.id, Date.now());
+  if (nameLookups.size > 5000) nameLookups.delete(nameLookups.keys().next().value!);
+  try {
+    const name = cleanName(await evolution.findContactName(channel.instance_name, msg.jids));
+    if (!name) return;
+    await db.from("contacts").update({ push_name: name }).eq("id", contact.id).is("push_name", null);
+    contact.push_name = name;
+  } catch (err) {
+    log.warn({ err, contactId: contact.id }, "não foi possível buscar o nome do contato na Evolution");
+  }
+}
 
 async function upsertContact(channel: ChannelRow, msg: InboundMessage) {
   const { data: existing } = await db
@@ -115,6 +140,7 @@ export async function handleInbound(channel: ChannelRow, msg: InboundMessage, lo
   const ctx = await loadSystemContext(channel.system_id);
   const state = openState(ctx, msg.timestamp);
   const contact = await upsertContact(channel, msg);
+  await fillMissingName(channel, contact, msg, log);
 
   // Mensagem enviada pelo próprio celular (ou eco do que a API enviou)
   if (msg.fromMe) {

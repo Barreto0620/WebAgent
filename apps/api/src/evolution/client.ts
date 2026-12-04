@@ -128,6 +128,19 @@ export const evolution = {
     return Array.isArray(r) ? r : [];
   },
 
+  /**
+   * Nome de exibição salvo pela Evolution para o contato (quando o webhook veio sem pushName).
+   * Tenta cada JID (o WhatsApp pode guardar o contato pelo @lid ou pelo número).
+   */
+  async findContactName(instanceName: string, jids: string[]): Promise<string | null> {
+    for (const remoteJid of jids) {
+      const r = await call<{ remoteJid?: string; pushName?: string | null }[]>("POST", `/chat/findContacts/${instanceName}`, { where: { remoteJid } }, 8_000);
+      const hit = (Array.isArray(r) ? r : []).find((c) => typeof c.pushName === "string" && c.pushName.trim());
+      if (hit?.pushName) return hit.pushName;
+    }
+    return null;
+  },
+
   async ping(): Promise<boolean> {
     try {
       await call("GET", "/", undefined, 5_000);
