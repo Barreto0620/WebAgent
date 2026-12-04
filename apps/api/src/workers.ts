@@ -2,18 +2,18 @@ import { Worker, type Job } from "bullmq";
 import type { FastifyBaseLogger } from "fastify";
 import { config } from "./config";
 import { createRedis } from "./lib/redis";
-import { maintenanceQueue, type OutboundJob } from "./queues";
+import { consumeWake, maintenanceQueue, scheduleDispatch, type CampaignJob, type OutboundJob } from "./queues";
 import { deliverMessage } from "./services/outbound";
 import { runHeartbeat } from "./jobs/heartbeat";
 import { runRetention } from "./jobs/retention";
-import { campaignTick } from "./services/campaigns";
+import { dispatch, legacyTick, sweepDispatchers } from "./services/campaigns";
 import { publishPost } from "./services/publishing";
 
 export async function startWorkers(log: FastifyBaseLogger) {
   // Envio: 1 mensagem por vez, com intervalo mínimo entre envios (protege o número contra bloqueio)
   const outbound = new Worker<OutboundJob>(
     "outbound",
-    async (job: Job<OutboundJob>) => deliverMessage(job.data.messageId),
+    async (job: Job<OutboundJob>) => deliverMessage(job.data.messageId, job.data.typingMs),
     {
       connection: createRedis(),
       concurrency: 1,
@@ -29,18 +29,37 @@ export async function startWorkers(log: FastifyBaseLogger) {
     async (job) => {
       if (job.name === "heartbeat") return runHeartbeat("worker");
       if (job.name === "retention") return runRetention();
+      if (job.name === "campaign-sweep") return sweepDispatchers();
     },
     { connection: createRedis(), concurrency: 1 },
   );
   maintenance.on("completed", (job) => job.name === "heartbeat" && log.info("heartbeat do Supabase registrado"));
   maintenance.on("failed", (job, err) => log.error({ job: job?.name, err: err.message }, "tarefa de manutenção falhou"));
 
-  // Campanhas: um passo por vez (cada passo agenda o próximo com intervalo aleatório)
-  const campaigns = new Worker<{ campaignId: string }>("campaigns", async (job) => campaignTick(job.data.campaignId), {
-    connection: createRedis(),
-    concurrency: 1,
+  // Campanhas: um despachante por número; cada passo envia no máximo 1 mensagem e diz quando rodar de novo
+  const campaigns = new Worker<CampaignJob, number | null>(
+    "campaigns",
+    async (job) => {
+      if (job.data.systemId) return dispatch(job.data.systemId);
+      if (job.data.campaignId) await legacyTick(job.data.campaignId);
+      return null;
+    },
+    { connection: createRedis(), concurrency: 1 },
+  );
+  campaigns.on("completed", (job, next) => {
+    const systemId = job.data.systemId;
+    if (!systemId) return;
+    void (async () => {
+      const woke = await consumeWake(systemId);
+      if (woke) await scheduleDispatch(systemId, 0);
+      else if (next !== null && next !== undefined) await scheduleDispatch(systemId, next);
+    })().catch((err) => log.error({ systemId, err: err.message }, "falha ao reagendar campanha"));
   });
-  campaigns.on("failed", (job, err) => log.error({ campaign: job?.data.campaignId, err: err.message }, "passo de campanha falhou"));
+  campaigns.on("failed", (job, err) => {
+    log.error({ systemId: job?.data.systemId, campaign: job?.data.campaignId, err: err.message }, "passo de campanha falhou");
+    // Erro passageiro (banco, rede): tenta de novo em 1 minuto; o intervalo fica protegido pelo banco
+    if (job?.data.systemId) void scheduleDispatch(job.data.systemId, 60_000).catch(() => undefined);
+  });
 
   // Publicações nas redes sociais
   const publishing = new Worker<{ postId: string }>("publishing", async (job) => publishPost(job.data.postId), {
@@ -59,6 +78,8 @@ export async function startWorkers(log: FastifyBaseLogger) {
   // Retenção LGPD: todo dia às 03:30 (horário de Brasília)
   await maintenanceQueue.upsertJobScheduler("retention", { pattern: "30 3 * * *", tz: "America/Sao_Paulo" }, { name: "retention" });
   maintenance.on("completed", (job, result) => job.name === "retention" && log.info({ result }, "retenção executada"));
+  // Varredura de segurança das campanhas: recria o despachante se ele se perder (reinício, falha)
+  await maintenanceQueue.upsertJobScheduler("campaign-sweep", { every: 60_000 }, { name: "campaign-sweep", opts: { removeOnComplete: true, removeOnFail: 50 } });
 
   // Um ping logo ao iniciar, para não depender do primeiro ciclo
   await maintenanceQueue.add("heartbeat", {}, { jobId: `heartbeat-boot-${new Date().toISOString().slice(0, 13)}` });

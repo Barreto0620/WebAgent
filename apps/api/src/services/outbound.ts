@@ -9,6 +9,8 @@ interface QueueTextParams {
   body: string;
   senderType: Extract<Enums<"sender_type">, "agent" | "bot" | "system">;
   senderId?: string | null;
+  /** "digitando…" antes de enviar (campanhas). */
+  typingMs?: number;
 }
 
 /** Registra a mensagem como "queued" e agenda o envio. A fila garante intervalo entre envios. */
@@ -34,14 +36,14 @@ export async function queueText(p: QueueTextParams) {
     .update({ last_message_at: new Date().toISOString(), last_message_preview: p.body.slice(0, 140) })
     .eq("id", p.conversationId);
 
-  await enqueueOutbound(data.id);
+  await enqueueOutbound(data.id, 0, p.typingMs);
   return data.id;
 }
 
 export const CANCELLED_DISCARDED = "Cancelada: conversa desconsiderada.";
 
 /** Executado pelo worker: envia de fato pela Evolution. */
-export async function deliverMessage(messageId: string) {
+export async function deliverMessage(messageId: string, typingMs?: number) {
   const { data: msg, error } = await db
     .from("messages")
     .select("id, body, status, conversation_id, conversations!inner(id, channel_id, discarded_at, contacts!inner(phone), channels!inner(instance_name, status))")
@@ -67,7 +69,7 @@ export async function deliverMessage(messageId: string) {
   }
 
   try {
-    const res = await evolution.sendText(conv.channels.instance_name, conv.contacts.phone, msg.body ?? "");
+    const res = await evolution.sendText(conv.channels.instance_name, conv.contacts.phone, msg.body ?? "", typingMs);
     await db
       .from("messages")
       .update({ status: "sent", external_id: res.key?.id ?? null, error: null })

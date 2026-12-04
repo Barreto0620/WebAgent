@@ -5,6 +5,8 @@ export const connection = createRedis();
 
 export interface OutboundJob {
   messageId: string;
+  /** Tempo de "digitando…" antes de enviar (campanhas). */
+  typingMs?: number;
 }
 
 export const outboundQueue = new Queue<OutboundJob>("outbound", {
@@ -22,17 +24,67 @@ export const maintenanceQueue = new Queue("maintenance", {
   defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: 50, removeOnFail: 200 },
 });
 
-export async function enqueueOutbound(messageId: string, delayMs = 0) {
-  await outboundQueue.add("send", { messageId }, { jobId: `msg-${messageId}`, delay: delayMs });
+export async function enqueueOutbound(messageId: string, delayMs = 0, typingMs?: number) {
+  await outboundQueue.add("send", typingMs ? { messageId, typingMs } : { messageId }, { jobId: `msg-${messageId}`, delay: delayMs });
 }
 
-export const campaignsQueue = new Queue<{ campaignId: string }>("campaigns", {
+/**
+ * Campanhas: um "despachante" por número (sistema). Só existe um trabalho por sistema na fila
+ * (jobId fixo), então o número nunca envia em dobro, mesmo com vários lotes agendados.
+ * O intervalo entre envios fica gravado no banco (campaign_dispatch.next_at): acordar o despachante
+ * antes da hora não envia nada, só recalcula a espera.
+ */
+export interface CampaignJob {
+  systemId?: string;
+  /** Formato antigo (um trabalho por campanha): convertido para o despachante do sistema. */
+  campaignId?: string;
+}
+
+export const campaignsQueue = new Queue<CampaignJob>("campaigns", {
   connection,
-  defaultJobOptions: { attempts: 3, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: 1_000, removeOnFail: 1_000 },
+  defaultJobOptions: { attempts: 1, removeOnComplete: true, removeOnFail: true },
 });
 
-export async function scheduleCampaignTick(campaignId: string, delayMs: number) {
-  await campaignsQueue.add("tick", { campaignId }, { jobId: `camp-${campaignId}-${Date.now()}`, delay: Math.max(0, Math.round(delayMs)) });
+const dispatchJobId = (systemId: string) => `disp-${systemId}`;
+const wakeKey = (systemId: string) => `webagent:campaign-wake:${systemId}`;
+
+/** Agenda o despachante do sistema. delay 0 = acordar agora (recalcula tudo a partir do banco). */
+export async function scheduleDispatch(systemId: string, delayMs: number) {
+  const delay = Math.max(0, Math.round(delayMs));
+  const jobId = dispatchJobId(systemId);
+  const job = await campaignsQueue.getJob(jobId);
+  if (job) {
+    const state = await job.getState();
+    if (state === "delayed") {
+      if (delay === 0) await job.promote().catch(() => undefined);
+      else await job.changeDelay(delay).catch(() => undefined);
+      return;
+    }
+    if (state === "waiting" || state === "prioritized" || state === "waiting-children") return;
+    if (state === "active") {
+      // Está rodando agora: ao terminar, roda de novo em seguida
+      await connection.set(wakeKey(systemId), "1", "PX", 3_600_000);
+      return;
+    }
+    await job.remove().catch(() => undefined);
+  }
+  await campaignsQueue.add("dispatch", { systemId }, { jobId, delay });
+}
+
+export const wakeDispatcher = (systemId: string) => scheduleDispatch(systemId, 0);
+
+/** Lido pelo worker ao terminar um passo: alguém pediu para acordar enquanto rodava? */
+export async function consumeWake(systemId: string) {
+  const key = wakeKey(systemId);
+  const v = await connection.get(key);
+  if (v) await connection.del(key);
+  return Boolean(v);
+}
+
+/** Garante que existe um trabalho para o sistema (usado pela varredura de segurança). */
+export async function ensureDispatcher(systemId: string) {
+  const job = await campaignsQueue.getJob(dispatchJobId(systemId));
+  if (!job) await campaignsQueue.add("dispatch", { systemId }, { jobId: dispatchJobId(systemId) });
 }
 
 export const publishingQueue = new Queue<{ postId: string }>("publishing", {

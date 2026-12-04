@@ -1,8 +1,8 @@
-import { startOfDayInZone, type LeadMenuConfig } from "@webagent/shared";
+import { startOfDayInZone, type LeadMenuConfig, type Tables } from "@webagent/shared";
 import { botVars, withMenu } from "./bot";
-import { campaignText, msUntilWindow, randomDelay, OPT_OUT_FOOTER } from "./campaign-rules";
+import { campaignText, delayAfterSend, msUntilWindow, typingMs, OPT_OUT_FOOTER } from "./campaign-rules";
 import { db } from "../lib/supabase";
-import { scheduleCampaignTick } from "../queues";
+import { ensureDispatcher, wakeDispatcher } from "../queues";
 import { queueText } from "./outbound";
 import { evolution } from "../evolution/client";
 
@@ -13,7 +13,12 @@ interface Followup {
   text: string;
 }
 
-/** Monta a lista (campanha opt-in) e coloca a campanha para rodar. Campanhas de leads já têm a lista. */
+type Campaign = Tables<"campaigns">;
+
+/**
+ * Coloca a campanha na fila do número (status "scheduled"). Campanhas de leads já têm a lista;
+ * opt-in monta a lista agora. Quem decide quando envia é o despachante do sistema.
+ */
 export async function startCampaign(campaignId: string) {
   const { data: c } = await db.from("campaigns").select("*").eq("id", campaignId).single();
   if (!c) throw new Error("Campanha não encontrada.");
@@ -37,12 +42,11 @@ export async function startCampaign(campaignId: string) {
     total = contacts.length;
   }
 
-  const future = c.scheduled_at && new Date(c.scheduled_at).getTime() > Date.now();
   await db
     .from("campaigns")
-    .update({ status: future ? "scheduled" : "running", total: c.kind === "leads" ? c.total : total, started_at: future ? null : new Date().toISOString() })
+    .update({ status: "scheduled", total: c.kind === "leads" ? c.total : total, started_at: null, batch_count: 0 })
     .eq("id", c.id);
-  await scheduleCampaignTick(c.id, future ? new Date(c.scheduled_at!).getTime() - Date.now() : 0);
+  await wakeDispatcher(c.system_id);
   return { total };
 }
 
@@ -72,93 +76,141 @@ async function conversationFor(systemId: string, channelId: string, contactId: s
   return data;
 }
 
-/** Um passo da campanha: envia 1 mensagem (primeira ou acompanhamento) e agenda o próximo passo. */
-export async function campaignTick(campaignId: string) {
-  const { data: c } = await db.from("campaigns").select("*, systems!inner(name, timezone)").eq("id", campaignId).single();
-  if (!c) return;
-  const sys = c.systems as unknown as { name: string; timezone: string };
+/* ===================================================================
+ * Despachante do número (um por sistema)
+ * =================================================================== */
 
-  if (c.status === "scheduled") {
-    await db.from("campaigns").update({ status: "running", started_at: new Date().toISOString() }).eq("id", c.id);
-  } else if (c.status !== "running") {
-    return;
-  }
+async function setState(systemId: string, next: { nextAt?: number | null; campaignId?: string | null; note: string }) {
+  await db.from("campaign_dispatch").upsert(
+    {
+      system_id: systemId,
+      ...(next.nextAt !== undefined ? { next_at: next.nextAt ? new Date(next.nextAt).toISOString() : null } : {}),
+      ...(next.campaignId !== undefined ? { current_campaign_id: next.campaignId } : {}),
+      note: next.note,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "system_id" },
+  );
+}
 
-  const wait = msUntilWindow(new Date(), sys.timezone, c.window_start, c.window_end);
-  if (wait > 0) return scheduleCampaignTick(c.id, wait + 30_000);
-
-  // Limite diário por número: conta tudo o que saiu hoje (primeiras mensagens e acompanhamentos)
-  const dayStart = startOfDayInZone(new Date(), sys.timezone);
-  const { count: sentToday } = await db
-    .from("campaign_recipients")
-    .select("id", { count: "exact", head: true })
-    .eq("system_id", c.system_id)
-    .gte("last_sent_at", dayStart);
-  if ((sentToday ?? 0) >= c.daily_limit) {
-    const tomorrow = new Date(new Date(dayStart).getTime() + DAY);
-    return scheduleCampaignTick(c.id, tomorrow.getTime() - Date.now() + msUntilWindow(tomorrow, sys.timezone, c.window_start, c.window_end) + 60_000);
-  }
-
-  const { data: channel } = await db
-    .from("channels")
-    .select("id, instance_name")
-    .eq("system_id", c.system_id)
-    .eq("type", "whatsapp")
-    .eq("status", "connected")
+/** Lote que está com o número: o que já está enviando, ou o próximo da fila cuja hora chegou. */
+async function currentLote(systemId: string, now: number): Promise<{ lote: Campaign | null; waitMs: number | null }> {
+  const { data: running } = await db
+    .from("campaigns")
+    .select("*")
+    .eq("system_id", systemId)
+    .eq("status", "running")
+    .order("scheduled_at", { ascending: true, nullsFirst: true })
+    .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (!channel) {
-    await db.from("campaigns").update({ status: "paused" }).eq("id", c.id);
-    return;
-  }
+  if (running) return { lote: running, waitMs: null };
 
-  const now = new Date().toISOString();
-  const select = "id, contact_id, status, step, message, followups, sent_at, next_at, contacts!inner(name, push_name, phone, consent_status)";
+  const { data: next } = await db
+    .from("campaigns")
+    .select("*")
+    .eq("system_id", systemId)
+    .eq("status", "scheduled")
+    .order("scheduled_at", { ascending: true, nullsFirst: true })
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!next) return { lote: null, waitMs: null };
+  const startAt = next.scheduled_at ? Date.parse(next.scheduled_at) : 0;
+  if (startAt > now) return { lote: null, waitMs: startAt - now };
 
-  // 1) Acompanhamento vencido (+3 dias, +7 dias...) de quem não respondeu
-  let item: any = null;
-  let isFollowup = false;
-  if (c.followups_enabled) {
-    const { data } = await db
+  const { data: promoted } = await db
+    .from("campaigns")
+    .update({ status: "running", batch_count: 0 })
+    .eq("id", next.id)
+    .eq("status", "scheduled")
+    .select("*")
+    .maybeSingle();
+  return { lote: promoted ?? null, waitMs: promoted ? null : 1_000 };
+}
+
+/** Encerra o lote (libera o número para o próximo). Com motivo, os pendentes viram "ignorados". */
+async function finishLote(c: Campaign, reason?: string) {
+  if (reason) {
+    const { data: rows } = await db
       .from("campaign_recipients")
-      .select(select)
+      .update({ status: "skipped", error: reason })
       .eq("campaign_id", c.id)
-      .eq("status", "sent")
-      .is("replied_at", null)
-      .not("next_at", "is", null)
-      .lte("next_at", now)
-      .order("next_at")
-      .limit(1)
-      .maybeSingle();
-    if (data) {
-      item = data;
-      isFollowup = true;
-    }
+      .eq("status", "pending")
+      .select("id");
+    if (rows?.length) await bump(c.id, "skipped", rows.length);
   }
-  // 2) Primeira mensagem pendente (respeitando a coluna "Dia", se ativado)
-  if (!item) {
-    let q = db.from("campaign_recipients").select(select).eq("campaign_id", c.id).eq("status", "pending");
-    if (c.respect_day) q = q.or(`send_after.is.null,send_after.lte.${now}`);
-    const { data } = await q.order("send_after", { ascending: true, nullsFirst: true }).limit(1).maybeSingle();
-    item = data;
-  }
+  await db.from("campaigns").update({ status: "completed", finished_at: new Date().toISOString() }).eq("id", c.id).eq("status", "running");
+}
 
-  if (!item) {
-    // Nada vencido agora: agenda para o próximo item futuro ou encerra
-    const [{ data: nextFirst }, { data: nextFu }] = await Promise.all([
-      db.from("campaign_recipients").select("send_after").eq("campaign_id", c.id).eq("status", "pending").order("send_after").limit(1).maybeSingle(),
-      c.followups_enabled
-        ? db.from("campaign_recipients").select("next_at").eq("campaign_id", c.id).eq("status", "sent").is("replied_at", null).not("next_at", "is", null).order("next_at").limit(1).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
-    const times = [nextFirst?.send_after, (nextFu as { next_at?: string } | null)?.next_at].filter(Boolean).map((t) => new Date(t as string).getTime());
-    if (!times.length) {
-      await db.from("campaigns").update({ status: "completed", finished_at: new Date().toISOString() }).eq("id", c.id);
-      return;
-    }
-    return scheduleCampaignTick(c.id, Math.max(60_000, Math.min(...times) - Date.now() + 5_000));
-  }
+async function sentTodayCount(campaignId: string, dayStart: string) {
+  const { count } = await db
+    .from("campaign_recipients")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaignId)
+    .gte("last_sent_at", dayStart);
+  return count ?? 0;
+}
 
+/** Quanto falta para o próximo dia do lote começar (meia-noite no fuso + abertura do horário). */
+function msUntilNextDay(c: Campaign, now: Date, tz: string) {
+  const tomorrow = new Date(new Date(startOfDayInZone(now, tz)).getTime() + DAY);
+  const open = c.window_enabled ? msUntilWindow(tomorrow, tz, c.window_start, c.window_end) : 0;
+  return tomorrow.getTime() - now.getTime() + open + 60_000;
+}
+
+const RECIPIENT_SELECT = "id, campaign_id, contact_id, status, step, message, followups, sent_at, next_at, contacts!inner(name, push_name, phone, consent_status)";
+
+interface Candidate {
+  campaign: Campaign;
+  item: any;
+  isFollowup: boolean;
+}
+
+/** Acompanhamento vencido (+3 dias, +7 dias...) de qualquer campanha do número, dentro do horário dela. */
+async function dueFollowup(systemId: string, now: Date, tz: string, waits: number[]): Promise<Candidate | null> {
+  const { data: rows } = await db
+    .from("campaign_recipients")
+    .select(RECIPIENT_SELECT)
+    .eq("system_id", systemId)
+    .eq("status", "sent")
+    .is("replied_at", null)
+    .not("next_at", "is", null)
+    .lte("next_at", now.toISOString())
+    .order("next_at")
+    .limit(20);
+  if (!rows?.length) return null;
+
+  const ids = [...new Set(rows.map((r) => r.campaign_id))];
+  const { data: camps } = await db.from("campaigns").select("*").in("id", ids);
+  const byId = new Map((camps ?? []).map((c) => [c.id, c]));
+  for (const r of rows) {
+    const c = byId.get(r.campaign_id);
+    if (!c || c.status === "canceled" || !c.followups_enabled) {
+      await db.from("campaign_recipients").update({ next_at: null }).eq("id", r.id);
+      continue;
+    }
+    if (c.status !== "running" && c.status !== "completed") continue; // pausada: espera retomar
+    const win = c.window_enabled ? msUntilWindow(now, tz, c.window_start, c.window_end) : 0;
+    if (win > 0) {
+      waits.push(win + 5_000);
+      continue;
+    }
+    return { campaign: c, item: r, isFollowup: true };
+  }
+  return null;
+}
+
+type SendResult = "sent" | "skipped" | "failed";
+
+/** Envia uma mensagem (primeira ou acompanhamento) de um lote. */
+async function sendItem(
+  c: Campaign,
+  item: any,
+  isFollowup: boolean,
+  channel: { id: string; instance_name: string },
+  sysName: string,
+): Promise<{ result: SendResult; checkedNumber: boolean }> {
   const contact = item.contacts as { name: string | null; push_name: string | null; phone: string; consent_status: string };
   const followups = (item.followups as Followup[]) ?? [];
 
@@ -167,17 +219,19 @@ export async function campaignTick(campaignId: string) {
   if (blocked) {
     await db.from("campaign_recipients").update({ status: isFollowup ? "sent" : "skipped", next_at: null, error: "Contato sem consentimento" }).eq("id", item.id);
     if (!isFollowup) await bump(c.id, "skipped");
-    return scheduleCampaignTick(c.id, 1_000);
+    return { result: "skipped", checkedNumber: false };
   }
 
   // Leads: confere se o número tem WhatsApp antes da primeira mensagem
+  let checkedNumber = false;
   if (!isFollowup && c.kind === "leads") {
     try {
+      checkedNumber = true;
       const [check] = await evolution.checkNumbers(channel.instance_name, [contact.phone]);
       if (check && check.exists === false) {
         await db.from("campaign_recipients").update({ status: "skipped", error: "Número sem WhatsApp" }).eq("id", item.id);
         await bump(c.id, "skipped");
-        return scheduleCampaignTick(c.id, 2_000);
+        return { result: "skipped", checkedNumber };
       }
     } catch {
       // Se a checagem falhar, segue: o envio informa o erro
@@ -190,14 +244,15 @@ export async function campaignTick(campaignId: string) {
   } else if (c.kind === "leads") {
     text = (item.message as string) ?? "";
   } else {
-    text = campaignText(c.message, contact, sys.name).replace(OPT_OUT_FOOTER, "");
+    text = campaignText(c.message, contact, sysName).replace(OPT_OUT_FOOTER, "");
   }
   text = text.trim();
   if (!text) {
     await db.from("campaign_recipients").update(isFollowup ? { next_at: null } : { status: "skipped", error: "Mensagem vazia na planilha" }).eq("id", item.id);
     if (!isFollowup) await bump(c.id, "skipped");
-    return scheduleCampaignTick(c.id, 1_000);
+    return { result: "skipped", checkedNumber };
   }
+
   // Menu de opções (1, 2, 3...): vai junto da mensagem e o robô conduz a conversa
   const { data: settings } = await db.from("system_settings").select("lead_menu").eq("system_id", c.system_id).single();
   const menuCfg = settings?.lead_menu as unknown as LeadMenuConfig | undefined;
@@ -209,12 +264,17 @@ export async function campaignTick(campaignId: string) {
     // O robô só fica de fora quando um atendente está conversando agora ("open").
     // Conversa nova, pendente, na fila ou já com o robô: o menu vai junto e o robô conduz.
     const useMenu = menuOn && conv.status !== "open";
-    if (useMenu) text = withMenu(text, menuCfg!, menuCfg!.start, botVars(sys.name, contact.name ?? contact.push_name));
+    if (useMenu) text = withMenu(text, menuCfg!, menuCfg!.start, botVars(sysName, contact.name ?? contact.push_name));
     if (c.append_optout && !isFollowup && !(useMenu && menuHasOptout)) text += OPT_OUT_FOOTER;
-    const conversationId = conv.id;
-    const messageId = await queueText({ systemId: c.system_id, conversationId, body: text, senderType: "system" });
+    const messageId = await queueText({
+      systemId: c.system_id,
+      conversationId: conv.id,
+      body: text,
+      senderType: "system",
+      typingMs: c.typing ? typingMs(text) : undefined,
+    });
     if (useMenu) {
-      await db.from("conversations").update({ status: "bot", bot_state: { menu: menuCfg!.start, fallbacks: 0 } }).eq("id", conversationId);
+      await db.from("conversations").update({ status: "bot", bot_state: { menu: menuCfg!.start, fallbacks: 0 } }).eq("id", conv.id);
     }
     const sentAt = isFollowup ? (item.sent_at as string) : new Date().toISOString();
     const nextStep = isFollowup ? item.step + 1 : 1;
@@ -230,15 +290,170 @@ export async function campaignTick(campaignId: string) {
       })
       .eq("id", item.id);
     if (!isFollowup) await bump(c.id, "sent");
+    return { result: "sent", checkedNumber };
   } catch (err) {
     await db
       .from("campaign_recipients")
       .update(isFollowup ? { next_at: null, error: "Acompanhamento falhou" } : { status: "failed", error: err instanceof Error ? err.message.slice(0, 300) : "Falha" })
       .eq("id", item.id);
     if (!isFollowup) await bump(c.id, "failed");
+    return { result: "failed", checkedNumber };
+  }
+}
+
+/**
+ * Um passo do despachante do número. Envia no máximo 1 mensagem e devolve em quantos ms
+ * deve rodar de novo (null = nada a fazer até alguém acordá-lo).
+ *
+ * Ordem: acompanhamentos vencidos → lote atual (um lote por vez, na ordem de data/hora).
+ * Se a hora do próximo lote chegar com o atual ainda enviando, o próximo espera.
+ */
+export async function dispatch(systemId: string): Promise<number | null> {
+  const { data: sys } = await db.from("systems").select("name, timezone").eq("id", systemId).maybeSingle();
+  if (!sys) return null;
+  const now = new Date();
+  const nowMs = now.getTime();
+
+  // Intervalo entre envios do número (gravado no banco: acordar antes da hora não envia nada)
+  const { data: state } = await db.from("campaign_dispatch").select("next_at").eq("system_id", systemId).maybeSingle();
+  const gate = state?.next_at ? Date.parse(state.next_at) : 0;
+  if (gate > nowMs + 500) return gate - nowMs;
+
+  const waits: number[] = [];
+  let candidate = await dueFollowup(systemId, now, sys.timezone, waits);
+
+  // Lote atual
+  const { lote, waitMs } = await currentLote(systemId, nowMs);
+  if (waitMs !== null) waits.push(waitMs);
+  let loteNote = "";
+  if (!candidate && lote) {
+    const win = lote.window_enabled ? msUntilWindow(now, sys.timezone, lote.window_start, lote.window_end) : 0;
+    if (win > 0) {
+      if (lote.on_overflow === "stop" && lote.started_at) {
+        await finishLote(lote, "Horário de término do lote atingido");
+        return 0; // libera o número para o próximo lote
+      }
+      waits.push(win + 5_000);
+      loteNote = "Aguardando o horário do lote";
+    } else if (lote.daily_limit && (await sentTodayCount(lote.id, startOfDayInZone(now, sys.timezone))) >= lote.daily_limit) {
+      if (lote.on_overflow === "stop") {
+        await finishLote(lote, "Limite do lote atingido");
+        return 0;
+      }
+      waits.push(msUntilNextDay(lote, now, sys.timezone));
+      loteNote = "Limite do dia atingido · continua amanhã";
+    } else {
+      let q = db.from("campaign_recipients").select(RECIPIENT_SELECT).eq("campaign_id", lote.id).eq("status", "pending");
+      if (lote.respect_day) q = q.or(`send_after.is.null,send_after.lte.${now.toISOString()}`);
+      const { data: item } = await q.order("send_after", { ascending: true, nullsFirst: true }).limit(1).maybeSingle();
+      if (item) {
+        candidate = { campaign: lote, item, isFollowup: false };
+      } else {
+        const { data: later } = await db
+          .from("campaign_recipients")
+          .select("send_after")
+          .eq("campaign_id", lote.id)
+          .eq("status", "pending")
+          .order("send_after")
+          .limit(1)
+          .maybeSingle();
+        if (later?.send_after) {
+          waits.push(Math.max(60_000, Date.parse(later.send_after) - nowMs + 5_000));
+          loteNote = "Aguardando o dia dos próximos leads";
+        } else {
+          await finishLote(lote);
+          return 0; // terminou: o próximo lote pode começar
+        }
+      }
+    }
   }
 
-  await scheduleCampaignTick(c.id, randomDelay(c.min_interval_s, c.max_interval_s));
+  if (!candidate) {
+    // Próximo acompanhamento futuro (para acordar sozinho)
+    const { data: nextFu } = await db
+      .from("campaign_recipients")
+      .select("next_at")
+      .eq("system_id", systemId)
+      .eq("status", "sent")
+      .is("replied_at", null)
+      .not("next_at", "is", null)
+      .order("next_at")
+      .limit(1)
+      .maybeSingle();
+    if (nextFu?.next_at) waits.push(Math.max(60_000, Date.parse(nextFu.next_at) - nowMs + 5_000));
+    const wait = waits.length ? Math.max(1_000, Math.min(...waits)) : null;
+    await setState(systemId, {
+      campaignId: lote?.id ?? null,
+      note: loteNote || (waitMs !== null ? "Próximo lote agendado" : wait ? "Aguardando acompanhamentos" : "Fila vazia"),
+    });
+    return wait;
+  }
+
+  const { data: channel } = await db
+    .from("channels")
+    .select("id, instance_name")
+    .eq("system_id", systemId)
+    .eq("type", "whatsapp")
+    .eq("status", "connected")
+    .limit(1)
+    .maybeSingle();
+  if (!channel) {
+    await setState(systemId, { campaignId: lote?.id ?? null, note: "WhatsApp desconectado · retoma sozinho ao reconectar" });
+    return 120_000;
+  }
+
+  const c = candidate.campaign;
+  const { result, checkedNumber } = await sendItem(c, candidate.item, candidate.isFollowup, channel, sys.name);
+
+  if (result === "skipped") {
+    // Não saiu mensagem: segue logo (com folga se consultou o WhatsApp)
+    return checkedNumber ? 3_000 + Math.random() * 3_000 : 1_000;
+  }
+
+  const pacing = delayAfterSend(
+    {
+      minIntervalS: c.min_interval_s,
+      maxIntervalS: c.max_interval_s,
+      batchSize: c.batch_size,
+      batchPauseMinS: c.batch_pause_min_s,
+      batchPauseMaxS: c.batch_pause_max_s,
+    },
+    c.batch_count,
+  );
+  await db
+    .from("campaigns")
+    .update({ batch_count: pacing.batchCount, ...(c.started_at || candidate.isFollowup ? {} : { started_at: new Date().toISOString() }) })
+    .eq("id", c.id);
+  await setState(systemId, {
+    nextAt: nowMs + pacing.delayMs,
+    campaignId: lote?.id ?? c.id,
+    note: pacing.paused ? "Pausa entre blocos" : "Enviando",
+  });
+  return pacing.delayMs;
+}
+
+/** Varredura de segurança (a cada minuto): todo número com lote ativo ou acompanhamento vencido tem despachante. */
+export async function sweepDispatchers() {
+  const [{ data: active }, { data: due }] = await Promise.all([
+    db.from("campaigns").select("system_id").in("status", ["scheduled", "running"]).limit(1000),
+    db
+      .from("campaign_recipients")
+      .select("system_id")
+      .eq("status", "sent")
+      .is("replied_at", null)
+      .not("next_at", "is", null)
+      .lte("next_at", new Date().toISOString())
+      .limit(1000),
+  ]);
+  const ids = new Set([...(active ?? []), ...(due ?? [])].map((r) => r.system_id));
+  for (const id of ids) await ensureDispatcher(id);
+  return ids.size;
+}
+
+/** Trabalho no formato antigo (um por campanha): só acorda o despachante do sistema dela. */
+export async function legacyTick(campaignId: string) {
+  const { data } = await db.from("campaigns").select("system_id").eq("id", campaignId).maybeSingle();
+  if (data) await wakeDispatcher(data.system_id);
 }
 
 /** Resposta de um contato: interrompe os acompanhamentos pendentes das campanhas. */
