@@ -5,7 +5,7 @@ import { badRequest, notFound } from "../lib/errors";
 import { z } from "zod";
 import { startCampaign } from "../services/campaigns";
 import { addLeads, leadSchema } from "../services/lead-import";
-import { scheduleCampaignTick } from "../queues";
+import { wakeDispatcher } from "../queues";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -19,11 +19,21 @@ const leadsCampaignSchema = z.object({
   followupsEnabled: z.boolean(),
   appendOptout: z.boolean(),
   withMenu: z.boolean().default(true),
-  minIntervalS: z.number().int().min(5).max(600),
-  maxIntervalS: z.number().int().min(5).max(900),
-  dailyLimit: z.number().int().min(1).max(2000),
+  minIntervalS: z.number().int().min(5).max(3600),
+  maxIntervalS: z.number().int().min(5).max(3600),
+  /** null = sem limite por dia */
+  dailyLimit: z.number().int().min(1).max(10000).nullable(),
   windowStart: time,
   windowEnd: time,
+  /** false = envia sem horário de término, até acabar */
+  windowEnabled: z.boolean().default(true),
+  /** Horário de término com leads pendentes: continua no dia seguinte ou encerra o lote */
+  onOverflow: z.enum(["continue", "stop"]).default("continue"),
+  /** Pausa em blocos: a cada N envios (null = desligada) */
+  batchSize: z.number().int().min(1).max(1000).nullable().default(20),
+  batchPauseMinS: z.number().int().min(30).max(7200).default(300),
+  batchPauseMaxS: z.number().int().min(30).max(7200).default(600),
+  typing: z.boolean().default(true),
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   start: z.boolean(),
   leads: z.array(leadSchema).min(1).max(5000),
@@ -55,7 +65,8 @@ export async function campaignRoutes(app: FastifyInstance) {
     const b = leadsCampaignSchema.parse(req.body);
     await requireSystemRole(user.id, b.systemId, "supervisor");
     if (b.maxIntervalS < b.minIntervalS) throw badRequest("Intervalo máximo menor que o mínimo.");
-    if (b.windowEnd <= b.windowStart) throw badRequest("A janela de envio termina antes de começar.");
+    if (b.windowEnabled && b.windowEnd === b.windowStart) throw badRequest("O horário de término precisa ser diferente do início.");
+    if (b.batchPauseMaxS < b.batchPauseMinS) throw badRequest("Pausa máxima menor que a mínima.");
 
     const { data: c, error } = await db
       .from("campaigns")
@@ -76,6 +87,12 @@ export async function campaignRoutes(app: FastifyInstance) {
         daily_limit: b.dailyLimit,
         window_start: b.windowStart,
         window_end: b.windowEnd,
+        window_enabled: b.windowEnabled,
+        on_overflow: b.onOverflow,
+        batch_size: b.batchSize,
+        batch_pause_min_s: b.batchPauseMinS,
+        batch_pause_max_s: b.batchPauseMaxS,
+        typing: b.typing,
         scheduled_at: b.scheduledAt,
         created_by: user.id,
         status: "draft",
@@ -108,10 +125,10 @@ export async function campaignRoutes(app: FastifyInstance) {
     if (full?.kind !== "leads") throw badRequest("Esta campanha não é de planilha.");
     if (full.status === "canceled") throw badRequest("Campanha cancelada.");
     const result = await addLeads(c, leads, slugTag(full.name));
-    // Se já tinha terminado e entraram novos leads, volta a rodar
+    // Se já tinha terminado e entraram novos leads, volta para a fila do número
     if (result.added > 0 && full.status === "completed") {
-      await db.from("campaigns").update({ status: "running", finished_at: null }).eq("id", c.id);
-      await scheduleCampaignTick(c.id, 0);
+      await db.from("campaigns").update({ status: "scheduled", finished_at: null }).eq("id", c.id);
+      await wakeDispatcher(c.system_id);
     }
     return result;
   });
@@ -139,16 +156,19 @@ export async function campaignRoutes(app: FastifyInstance) {
       await db.from("campaigns").update({ status: "paused" }).eq("id", c.id);
     } else if (action === "resume") {
       if (c.status !== "paused") throw badRequest("A campanha não está pausada.");
-      await db.from("campaigns").update({ status: "running" }).eq("id", c.id);
-      await scheduleCampaignTick(c.id, 0);
+      // Volta para a fila: se outro lote estiver enviando, espera ele terminar
+      await db.from("campaigns").update({ status: "scheduled" }).eq("id", c.id);
     } else if (action === "cancel") {
       if (c.status === "completed" || c.status === "canceled") throw badRequest("A campanha já terminou.");
       await db.from("campaigns").update({ status: "canceled", finished_at: new Date().toISOString() }).eq("id", c.id);
       await db.from("campaign_recipients").update({ status: "skipped", error: "Campanha cancelada" }).eq("campaign_id", c.id).eq("status", "pending");
+      await db.from("campaign_recipients").update({ next_at: null }).eq("campaign_id", c.id).not("next_at", "is", null);
     } else {
       throw notFound();
     }
     await db.from("audit_logs").insert({ system_id: c.system_id, actor_id: user.id, action: `campaign.${action}`, entity: "campaign", entity_id: c.id });
+    // O despachante recalcula: pausar/cancelar libera o número para o próximo lote
+    await wakeDispatcher(c.system_id);
     return { ok: true };
   });
 }

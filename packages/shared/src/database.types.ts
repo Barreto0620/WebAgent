@@ -195,7 +195,14 @@ export type Database = {
           audience_tags: string[]
           created_at: string
           created_by: string | null
-          daily_limit: number
+          daily_limit: number | null
+          window_enabled: boolean
+          on_overflow: string
+          batch_size: number | null
+          batch_pause_min_s: number
+          batch_pause_max_s: number
+          batch_count: number
+          typing: boolean
           failed: number
           finished_at: string | null
           id: string
@@ -228,7 +235,14 @@ export type Database = {
           audience_tags?: string[]
           created_at?: string
           created_by?: string | null
-          daily_limit?: number
+          daily_limit?: number | null
+          window_enabled?: boolean
+          on_overflow?: string
+          batch_size?: number | null
+          batch_pause_min_s?: number
+          batch_pause_max_s?: number
+          batch_count?: number
+          typing?: boolean
           failed?: number
           finished_at?: string | null
           id?: string
@@ -261,7 +275,14 @@ export type Database = {
           audience_tags?: string[]
           created_at?: string
           created_by?: string | null
-          daily_limit?: number
+          daily_limit?: number | null
+          window_enabled?: boolean
+          on_overflow?: string
+          batch_size?: number | null
+          batch_pause_min_s?: number
+          batch_pause_max_s?: number
+          batch_count?: number
+          typing?: boolean
           failed?: number
           finished_at?: string | null
           id?: string
@@ -283,6 +304,30 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "campaigns_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
         ]
+      }
+      campaign_dispatch: {
+        Row: {
+          system_id: string
+          next_at: string | null
+          current_campaign_id: string | null
+          note: string | null
+          updated_at: string
+        }
+        Insert: {
+          system_id: string
+          next_at?: string | null
+          current_campaign_id?: string | null
+          note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          system_id?: string
+          next_at?: string | null
+          current_campaign_id?: string | null
+          note?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       campaign_recipients: {
         Row: {

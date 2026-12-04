@@ -162,7 +162,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             )}
             <ul className="space-y-1 text-xs text-muted">
               {!isLeads && <li>Público: {c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(", ") : "todos com opt-in"}</li>}
-              <li>Intervalo: {c.min_interval_s}–{c.max_interval_s} s · limite {c.daily_limit}/dia</li>
+              <li>Intervalo: {c.min_interval_s}–{c.max_interval_s} s · {c.daily_limit ? `limite ${c.daily_limit}/dia` : "sem limite diário"}</li>
               <li>Janela: {c.window_start.slice(0, 5)} às {c.window_end.slice(0, 5)}</li>
             </ul>
           </div>
