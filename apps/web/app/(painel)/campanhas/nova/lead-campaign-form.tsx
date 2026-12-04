@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AlertTriangle, Bot, CalendarDays, FileSpreadsheet, Link2, PhoneCall, ShieldAlert, Sparkles, Upload } from "lucide-react";
-import { buildLeads, capacityPerDay, detectMapping, normalizeKey, OPENER_TEMPLATE, renderMenu, type LeadMenuConfig, type LeadOptions, type LeadRow } from "@webagent/shared";
+import { buildLeads, detectMapping, normalizeKey, OPENER_TEMPLATE, renderMenu, type LeadMenuConfig, type LeadOptions, type LeadRow } from "@webagent/shared";
 import Link from "next/link";
 import { createLeadCampaign, readLeadSource } from "@/app/actions/leads";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,8 @@ import { Field, Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-
-const SPEEDS = [
-  { id: "safe", label: "Segura", desc: "45 a 120 s entre envios", min: 45, max: 120 },
-  { id: "normal", label: "Normal", desc: "20 a 60 s entre envios", min: 20, max: 60 },
-  { id: "fast", label: "Rápida", desc: "10 a 30 s · mais risco de bloqueio", min: 10, max: 30 },
-] as const;
+import type { QueueSnapshot } from "../queue-data";
+import { SendSettings, defaultSendSettings, toPayload, validateSendSettings, useNow } from "../send-settings";
 
 const dayFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
 
@@ -55,7 +51,7 @@ function WaText({ text }: { text: string }) {
   );
 }
 
-export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone: string; leadMenu: LeadMenuConfig | null; systemName: string }) {
+export function LeadCampaignForm({ timezone, leadMenu, systemName, queue }: { timezone: string; leadMenu: LeadMenuConfig | null; systemName: string; queue: QueueSnapshot }) {
   const router = useRouter();
   const [mode, setMode] = useState<"file" | "link">("file");
   const [link, setLink] = useState("");
@@ -69,12 +65,8 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
   const menuAvailable = Boolean(leadMenu?.enabled && leadMenu.menus[leadMenu.start]);
   const [withMenu, setWithMenu] = useState(menuAvailable);
   const menuHasOptout = menuAvailable && leadMenu!.menus[leadMenu!.start]!.options.some((o) => o.action === "optout");
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]["id"]>("safe");
-  const [dailyLimit, setDailyLimit] = useState(30);
-  const [windowStart, setWindowStart] = useState("09:00");
-  const [windowEnd, setWindowEnd] = useState("18:00");
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [scheduledAt, setScheduledAt] = useState("");
+  const [send, setSend] = useState(defaultSendSettings);
+  const now = useNow();
   const [legal, setLegal] = useState(false);
   const [reading, startRead] = useTransition();
   const [saving, startSave] = useTransition();
@@ -102,16 +94,14 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
   }
 
   const built = useMemo(() => (sheet && opts ? buildLeads(sheet.rows, opts, new Date(), timezone) : null), [sheet, opts, timezone]);
-  const sp = SPEEDS.find((s) => s.id === speed)!;
   const leadsCount = built?.leads.length ?? 0;
-  const windowInvalid = windowEnd <= windowStart;
-  const perDay = capacityPerDay(windowStart, windowEnd, (sp.min + sp.max) / 2, dailyLimit);
+  const sendErrors = validateSendSettings(send, timezone, { checkStart: true, nowMs: now });
+  const sendInvalid = Object.keys(sendErrors).length > 0;
   const byDay = useMemo(() => {
     const m = new Map<string, number>();
     for (const l of built?.leads ?? []) m.set(l.sendAfter ?? "", (m.get(l.sendAfter ?? "") ?? 0) + 1);
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [built]);
-  const maxPerDay = Math.max(0, ...byDay.map(([, n]) => n));
 
   function save(start: boolean) {
     if (!built || !opts) return;
@@ -125,20 +115,15 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
         followupsEnabled: followupsEnabled && opts.followups.length > 0,
         appendOptout: appendOptout && !(withMenu && menuHasOptout),
         withMenu,
-        minIntervalS: sp.min,
-        maxIntervalS: sp.max,
-        dailyLimit,
-        windowStart,
-        windowEnd,
-        scheduledAt: when === "later" && scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        ...toPayload(send, timezone),
         start,
         leads: built.leads,
       });
       if (!r.ok) return void toast.error(r.error);
       const d = r.data;
       const extra = [d.invalid ? `${d.invalid} telefone(s) inválido(s)` : "", d.optedOut ? `${d.optedOut} já tinham pedido para não receber` : ""].filter(Boolean).join(", ");
-      if (start && !d.started) toast.error(`Campanha salva, mas não iniciou: ${d.startError}`);
-      else toast.success(`${d.added} leads na campanha${extra ? ` (${extra})` : ""}.`);
+      if (start && !d.started) toast.error(`Lote salvo como rascunho, mas não entrou na fila: ${d.startError}`);
+      else toast.success(`${d.added} leads ${start ? "na fila de envio" : "salvos em rascunho"}${extra ? ` (${extra})` : ""}.`);
       router.push(`/campanhas/${d.id}`);
     });
   }
@@ -348,33 +333,14 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
           </Card>
 
           <Card>
-            <CardHeader title="3. Envio" />
-            <div className="flex flex-col gap-4 p-5">
-              <Field label="Nome da campanha" htmlFor="lc-name">
+            <CardHeader title="3. Envio" description="Cada planilha é um lote com data, hora e ajustes próprios. Os lotes saem um de cada vez pelo número." />
+            <div className="flex flex-col gap-5 p-5">
+              <Field label="Nome do lote" htmlFor="lc-name">
                 <Input id="lc-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
               </Field>
-              <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Velocidade">
-                {SPEEDS.map((s) => (
-                  <button key={s.id} type="button" role="radio" aria-checked={speed === s.id} onClick={() => setSpeed(s.id)} className={cn("rounded-xl border p-3 text-left", speed === s.id ? "border-primary bg-primary/8" : "border-line hover:border-primary/40")}>
-                    <span className="block text-sm font-semibold">{s.label}</span>
-                    <span className={cn("block text-xs", s.id === "fast" ? "text-gold" : "text-muted")}>{s.desc}</span>
-                  </button>
-                ))}
+              <div className="rounded-xl border border-line p-4">
+                <SendSettings value={send} onChange={setSend} timezone={timezone} pendingCount={leadsCount} queue={queue} respectDay={respectDay && Boolean(opts.day)} idPrefix="new" />
               </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Limite por dia (número)" htmlFor="lc-limit" hint="Para número novo, comece com até 30.">
-                  <Input id="lc-limit" type="number" min={1} max={2000} value={dailyLimit} onChange={(e) => setDailyLimit(Number(e.target.value) || 1)} />
-                </Field>
-                <Field label="Enviar a partir de" htmlFor="lc-ws">
-                  <Input id="lc-ws" type="time" value={windowStart} onChange={(e) => setWindowStart(e.target.value)} />
-                </Field>
-                <Field label="Até" htmlFor="lc-we" error={windowInvalid ? "Precisa ser depois do horário inicial (ex.: 09:00 até 18:00)." : undefined}>
-                  <Input id="lc-we" type="time" value={windowEnd} onChange={(e) => setWindowEnd(e.target.value)} aria-invalid={windowInvalid} className={windowInvalid ? "border-danger" : undefined} />
-                </Field>
-              </div>
-              {!windowInvalid && leadsCount > 0 && (
-                <p className="text-xs text-muted">Com estes ajustes cabem cerca de <b className="text-fg tabular">{perDay}</b> envios por dia.</p>
-              )}
               <div className="flex flex-col gap-3 text-sm">
                 {opts.day && (
                   <label className="flex items-center justify-between gap-3">
@@ -405,17 +371,7 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
                   </span>
                   <Switch id="ao" label="Aviso de descadastro" checked={appendOptout && !(withMenu && menuHasOptout)} disabled={withMenu && menuHasOptout} onChange={setAppendOptout} />
                 </label>
-                <div className="flex flex-wrap items-center gap-4">
-                  <label className="flex items-center gap-2"><input type="radio" name="lwhen" checked={when === "now"} onChange={() => setWhen("now")} className="accent-[var(--primary)]" /> Começar agora</label>
-                  <label className="flex items-center gap-2"><input type="radio" name="lwhen" checked={when === "later"} onChange={() => setWhen("later")} className="accent-[var(--primary)]" /> Agendar início</label>
-                  {when === "later" && <Input type="datetime-local" aria-label="Início" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} className="h-9 w-auto" />}
-                </div>
               </div>
-              {!windowInvalid && perDay > 0 && maxPerDay > perDay && respectDay && (
-                <p className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs text-gold">
-                  Um dos dias tem {maxPerDay} leads, mas com estes ajustes cabem cerca de {perDay} por dia. O que sobrar vai para o dia seguinte.
-                </p>
-              )}
               <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-[13px]">
                 <input type="checkbox" checked={legal} onChange={(e) => setLegal(e.target.checked)} className="mt-0.5 size-4 accent-[var(--primary)]" />
                 <span className="text-muted">
@@ -424,24 +380,23 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName }: { timezone:
               </label>
               <div className="flex gap-3 rounded-xl border border-gold/40 bg-gold/5 p-3 text-[13px]">
                 <ShieldAlert className="size-5 shrink-0 text-gold" aria-hidden />
-                <p className="text-muted">Mensagem para quem não conhece o número é o maior risco de bloqueio. Use velocidade Segura, limite baixo nos primeiros dias e acompanhe as respostas.</p>
+                <p className="text-muted">Mensagem para quem não conhece o número é o maior risco de bloqueio. Use velocidade Segura, pausa em blocos, limite baixo nos primeiros dias e acompanhe as respostas.</p>
               </div>
               {(() => {
                 const pend = [
                   !leadsCount && "nenhum lead pronto (veja o passo 2)",
-                  windowInvalid && "horário de envio inválido",
-                  name.trim().length < 2 && "dê um nome à campanha",
+                  sendInvalid && "corrija os ajustes de envio destacados",
+                  name.trim().length < 2 && "dê um nome ao lote",
                   !legal && "marque a confirmação acima",
-                  when === "later" && !scheduledAt && "escolha a data de início",
                 ].filter(Boolean);
                 return pend.length ? <p className="text-right text-xs text-gold">Para iniciar: {pend.join(" · ")}.</p> : null;
               })()}
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="secondary" loading={saving} disabled={!leadsCount || !legal || windowInvalid || name.trim().length < 2} onClick={() => save(false)}>
+                <Button variant="secondary" loading={saving} disabled={!leadsCount || !legal || sendInvalid || name.trim().length < 2} onClick={() => save(false)}>
                   Salvar rascunho
                 </Button>
-                <Button loading={saving} disabled={!leadsCount || !legal || windowInvalid || name.trim().length < 2 || (when === "later" && !scheduledAt)} onClick={() => save(true)}>
-                  {when === "later" ? "Agendar campanha" : `Iniciar com ${leadsCount} leads`}
+                <Button loading={saving} disabled={!leadsCount || !legal || sendInvalid || name.trim().length < 2} onClick={() => save(true)}>
+                  {send.startMode === "at" ? `Agendar lote com ${leadsCount} leads` : queue.lotes.length ? `Colocar na fila (${leadsCount} leads)` : `Iniciar com ${leadsCount} leads`}
                 </Button>
               </div>
             </div>

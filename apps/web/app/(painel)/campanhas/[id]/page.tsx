@@ -10,6 +10,9 @@ import { Badge } from "@/components/ui/badge";
 import { timeAgo } from "@/lib/utils";
 import { CAMPAIGN_STATUS } from "../status";
 import { CampaignControls, AutoRefresh, SyncButton } from "./controls";
+import { EditSettings } from "./edit-settings";
+import { loadQueue, loteSettings, pendingOf } from "../queue-data";
+import { LoteChips } from "../queue-board";
 
 export const metadata: Metadata = { title: "Campanha" };
 
@@ -52,6 +55,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   }
   const topChoices = [...choiceCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
 
+  const editable = ["draft", "scheduled", "running", "paused"].includes(c.status);
+  const queue = editable ? await loadQueue(supabase, active.id, active.timezone) : null;
+  const position = queue ? queue.lotes.findIndex((l) => l.id === c.id) : -1;
+  const sentToday = queue?.lotes.find((l) => l.id === c.id)?.sentToday ?? 0;
+
   const st = CAMPAIGN_STATUS[c.status];
   const done = c.sent + c.failed + c.skipped;
   const pct = c.total ? Math.round((done / c.total) * 100) : 0;
@@ -77,13 +85,21 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
       <PageHeader
         eyebrow={active.name}
         title={c.name}
-        description={c.scheduled_at && c.status === "scheduled" ? `Agendada para ${dt.format(new Date(c.scheduled_at))}` : c.started_at ? `Iniciada ${timeAgo(c.started_at)}` : "Ainda não iniciada"}
+        description={
+          c.status === "scheduled"
+            ? `Na fila (${position + 1}º)${c.scheduled_at ? ` · marcado para ${dt.format(new Date(c.scheduled_at))}` : " · assim que possível"}`
+            : c.status === "running"
+              ? `Enviando${c.started_at ? ` · começou ${timeAgo(c.started_at)}` : ""}`
+              : c.started_at
+                ? `Iniciada ${timeAgo(c.started_at)}`
+                : "Ainda não está na fila"
+        }
         action={<CampaignControls id={c.id} status={c.status} />}
       />
 
       {c.status === "paused" && (
         <p className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-gold">
-          Campanha pausada. Se foi automático, o WhatsApp deste sistema caiu: reconecte em Canais e clique em Retomar.
+          Lote pausado e fora da fila. Ao retomar, ele volta para a fila e, se outro lote estiver enviando, espera ele terminar.
         </p>
       )}
 
@@ -144,6 +160,16 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
         </Card>
       )}
 
+      {editable && queue && (
+        <Card id="ajustes" className="scroll-mt-20">
+          <CardHeader
+            title="Ajustes de envio"
+            description={c.status === "running" ? "Mudanças valem a partir do próximo envio." : "Data, horário, velocidade e proteções deste lote."}
+          />
+          <EditSettings campaign={c} timezone={active.timezone} queue={queue} pending={pendingOf(c)} sentToday={sentToday} />
+        </Card>
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_1.4fr]">
         <Card>
           <CardHeader
@@ -160,11 +186,8 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             ) : (
               <p className="rounded-xl bg-surface-2 p-3 whitespace-pre-wrap">{c.message}</p>
             )}
-            <ul className="space-y-1 text-xs text-muted">
-              {!isLeads && <li>Público: {c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(", ") : "todos com opt-in"}</li>}
-              <li>Intervalo: {c.min_interval_s}–{c.max_interval_s} s · {c.daily_limit ? `limite ${c.daily_limit}/dia` : "sem limite diário"}</li>
-              <li>Janela: {c.window_start.slice(0, 5)} às {c.window_end.slice(0, 5)}</li>
-            </ul>
+            {!isLeads && <p className="text-xs text-muted">Público: {c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(", ") : "todos com opt-in"}</p>}
+            <LoteChips s={loteSettings(c)} typing={c.typing} />
           </div>
         </Card>
         <Card className="overflow-hidden">

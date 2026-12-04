@@ -51,17 +51,17 @@ export function CampaignControls({ id, status }: { id: string; status: string })
   return (
     <span className="flex flex-wrap gap-2">
       {status === "draft" && (
-        <Button size="sm" loading={pending} onClick={() => run("start", "Campanha iniciada.")}>
-          <Play className="size-4" /> Iniciar
+        <Button size="sm" loading={pending} onClick={() => run("start", "Lote colocado na fila.")}>
+          <Play className="size-4" /> Colocar na fila
         </Button>
       )}
       {(status === "running" || status === "scheduled") && (
-        <Button size="sm" variant="secondary" loading={pending} onClick={() => run("pause", "Campanha pausada.")}>
+        <Button size="sm" variant="secondary" loading={pending} onClick={() => run("pause", "Lote pausado.")}>
           <Pause className="size-4" /> Pausar
         </Button>
       )}
       {status === "paused" && (
-        <Button size="sm" loading={pending} onClick={() => run("resume", "Campanha retomada.")}>
+        <Button size="sm" loading={pending} onClick={() => run("resume", "Lote de volta na fila.")}>
           <Play className="size-4" /> Retomar
         </Button>
       )}

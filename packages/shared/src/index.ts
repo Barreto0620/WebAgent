@@ -6,3 +6,4 @@ export * from "./database.types";
 export * from "./social";
 export * from "./leads";
 export * from "./lead-menu";
+export * from "./campaign-schedule";

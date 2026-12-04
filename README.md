@@ -51,7 +51,7 @@ Veja [docs/DEPLOY.md](docs/DEPLOY.md).
 | Atendimento | Caixa de entrada em tempo real, fila, assumir, transferir, notas internas, respostas rápidas, resolver com pesquisa de satisfação |
 | Automação | Boas-vindas, fora do horário, feriados, encerramento, CSAT, descadastro por SAIR/VOLTAR |
 | Contatos | Cadastro, etiquetas, consentimento com evidência, iniciar conversa |
-| Campanhas | Só opt-in, intervalo aleatório, janela de horário, limite diário, pausa automática |
+| Campanhas | Fila de lotes (planilhas) por número com data e hora, um lote por vez; intervalo aleatório, pausa em blocos, “digitando…”, horário livre e limite diário por lote; previsão de término |
 | Publicações | Instagram, Facebook e TikTok via APIs oficiais, calendário e agendamento ([guia](docs/REDES-SOCIAIS.md)) |
 | Relatórios | 1ª resposta, resolução, CSAT, por atendente, exportação CSV |
 | Equipe | Contas, papéis (atendente, supervisor, administrador) por sistema |

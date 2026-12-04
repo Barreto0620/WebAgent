@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { CampaignForm } from "./campaign-form";
 import { LeadCampaignForm } from "./lead-campaign-form";
 import { SourceTabs } from "./source-tabs";
+import { loadQueue } from "../queue-data";
 
 export const metadata: Metadata = { title: "Nova campanha" };
 
@@ -17,6 +18,7 @@ export default async function NovaCampanhaPage({ searchParams }: { searchParams:
 
   const { data: settingsRow } = await supabase.from("system_settings").select("lead_menu").eq("system_id", active.id).single();
   const leadMenu = (settingsRow?.lead_menu ?? null) as unknown as LeadMenuConfig | null;
+  const queue = tipo === "leads" ? await loadQueue(supabase, active.id, active.timezone) : null;
   let tags: { tag: string; count: number }[] = [];
   let optInTotal = 0;
   if (tipo === "optin") {
@@ -31,7 +33,7 @@ export default async function NovaCampanhaPage({ searchParams }: { searchParams:
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={active.name} title="Nova campanha" description="Revise com calma: depois de iniciada, as mensagens não podem ser editadas." />
       <SourceTabs current={tipo} />
-      {tipo === "leads" ? <LeadCampaignForm timezone={active.timezone} leadMenu={leadMenu} systemName={active.name} /> : <CampaignForm tags={tags} optInTotal={optInTotal} systemName={active.name} />}
+      {tipo === "leads" ? <LeadCampaignForm timezone={active.timezone} leadMenu={leadMenu} systemName={active.name} queue={queue!} /> : <CampaignForm tags={tags} optInTotal={optInTotal} systemName={active.name} />}
     </div>
   );
 }

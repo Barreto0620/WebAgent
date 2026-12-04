@@ -68,6 +68,35 @@ export async function campaignAction(id: string, action: "start" | "pause" | "re
   }
 }
 
+export interface CampaignSettingsInput {
+  name?: string;
+  minIntervalS: number;
+  maxIntervalS: number;
+  dailyLimit: number | null;
+  windowEnabled: boolean;
+  windowStart: string;
+  windowEnd: string;
+  onOverflow: "continue" | "stop";
+  batchSize: number | null;
+  batchPauseMinS: number;
+  batchPauseMaxS: number;
+  typing: boolean;
+  /** Ausente = não mexe no início; null = assim que possível */
+  scheduledAt?: string | null;
+}
+
+/** Ajustes de envio de um lote que ainda não terminou (valem a partir do próximo envio). */
+export async function updateCampaignSettings(id: string, input: CampaignSettingsInput): Promise<Result> {
+  try {
+    await apiFetch(`/campaigns/${id}/settings`, { method: "PATCH", body: input });
+    revalidatePath("/campanhas");
+    revalidatePath(`/campanhas/${id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro inesperado." };
+  }
+}
+
 export async function deleteCampaign(id: string): Promise<Result> {
   const supabase = await createClient();
   const { error } = await supabase.from("campaigns").delete().eq("id", id);

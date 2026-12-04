@@ -1,27 +1,10 @@
-import { firstName, renderTemplate, zonedParts } from "@webagent/shared";
+import { firstName, renderTemplate } from "@webagent/shared";
 
 /** Regras puras das campanhas (sem banco nem fila): testadas em campaign-rules.test.ts */
 export const OPT_OUT_FOOTER = "\n\nPara não receber mais mensagens, responda SAIR.";
 
-const toMin = (t: string) => {
-  const [h, m] = t.slice(0, 5).split(":").map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-};
-
-/** Está dentro do horário? Aceita horário que atravessa a meia-noite (ex.: 22:00 até 02:00). */
-export function inWindow(minutes: number, start: string, end: string): boolean {
-  const s = toMin(start);
-  const e = toMin(end);
-  return s < e ? minutes >= s && minutes < e : minutes >= s || minutes < e;
-}
-
-/** Quantos ms faltam para o horário de envio abrir (0 se já está aberto). */
-export function msUntilWindow(now: Date, tz: string, start: string, end: string): number {
-  const { minutes } = zonedParts(now, tz);
-  if (inWindow(minutes, start, end)) return 0;
-  const wait = (toMin(start) - minutes + 24 * 60) % (24 * 60);
-  return wait * 60_000;
-}
+// Horário de envio: regra única em @webagent/shared (painel e despachante usam a mesma)
+export { inWindow, msUntilWindow } from "@webagent/shared";
 
 export function campaignText(template: string, contact: { name: string | null; push_name: string | null }, systemName: string) {
   const nome = contact.name ?? contact.push_name ?? "";

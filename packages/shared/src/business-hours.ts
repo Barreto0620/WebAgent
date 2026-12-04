@@ -32,9 +32,24 @@ function toMinutes(hhmm: string): number {
   return (h ?? 0) * 60 + (m ?? 0);
 }
 
+// Criar Intl.DateTimeFormat é caro: um por fuso (a previsão de campanhas chama isto milhares de vezes)
+const zonedFormatters = new Map<string, Intl.DateTimeFormat>();
+
 /** Retorna data/hora "de parede" no fuso informado. */
 export function zonedParts(date: Date, timeZone: string) {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
+  let fmt = zonedFormatters.get(timeZone);
+  if (!fmt) zonedFormatters.set(timeZone, (fmt = makeZonedFormatter(timeZone)));
+  const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
+  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    isoDate: `${parts.year}-${parts.month}-${parts.day}`,
+    weekday: weekdayMap[parts.weekday as string] ?? 0,
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+function makeZonedFormatter(timeZone: string) {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
@@ -44,13 +59,6 @@ export function zonedParts(date: Date, timeZone: string) {
     weekday: "short",
     hourCycle: "h23",
   });
-  const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
-  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return {
-    isoDate: `${parts.year}-${parts.month}-${parts.day}`,
-    weekday: weekdayMap[parts.weekday as string] ?? 0,
-    minutes: Number(parts.hour) * 60 + Number(parts.minute),
-  };
 }
 
 export function evaluateBusinessHours(

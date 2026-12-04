@@ -9,16 +9,8 @@ import { wakeDispatcher } from "../queues";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
-const leadsCampaignSchema = z.object({
-  systemId: z.uuid(),
-  name: z.string().trim().min(2).max(80),
-  sourceName: z.string().max(200).nullable(),
-  sourceUrl: z.url().nullable(),
-  mapping: z.record(z.string(), z.unknown()),
-  respectDay: z.boolean(),
-  followupsEnabled: z.boolean(),
-  appendOptout: z.boolean(),
-  withMenu: z.boolean().default(true),
+/** Ajustes de envio de um lote (criação e edição) */
+const settingsShape = {
   minIntervalS: z.number().int().min(5).max(3600),
   maxIntervalS: z.number().int().min(5).max(3600),
   /** null = sem limite por dia */
@@ -34,6 +26,50 @@ const leadsCampaignSchema = z.object({
   batchPauseMinS: z.number().int().min(30).max(7200).default(300),
   batchPauseMaxS: z.number().int().min(30).max(7200).default(600),
   typing: z.boolean().default(true),
+};
+
+type Settings = z.infer<z.ZodObject<typeof settingsShape>>;
+
+function checkSettings(b: Settings) {
+  if (b.maxIntervalS < b.minIntervalS) throw badRequest("Intervalo máximo menor que o mínimo.");
+  if (b.windowEnabled && b.windowEnd === b.windowStart) throw badRequest("O horário de término precisa ser diferente do início.");
+  if (b.batchPauseMaxS < b.batchPauseMinS) throw badRequest("Pausa máxima menor que a mínima.");
+}
+
+function settingsColumns(b: Settings) {
+  return {
+    min_interval_s: b.minIntervalS,
+    max_interval_s: b.maxIntervalS,
+    daily_limit: b.dailyLimit,
+    window_start: b.windowStart,
+    window_end: b.windowEnd,
+    window_enabled: b.windowEnabled,
+    on_overflow: b.onOverflow,
+    batch_size: b.batchSize,
+    batch_pause_min_s: b.batchPauseMinS,
+    batch_pause_max_s: b.batchPauseMaxS,
+    typing: b.typing,
+  };
+}
+
+const updateSettingsSchema = z.object({
+  ...settingsShape,
+  name: z.string().trim().min(2).max(80).optional(),
+  /** Só vale para lotes que ainda não começaram (rascunho, agendado, pausado) */
+  scheduledAt: z.iso.datetime({ offset: true }).nullable().optional(),
+});
+
+const leadsCampaignSchema = z.object({
+  systemId: z.uuid(),
+  name: z.string().trim().min(2).max(80),
+  sourceName: z.string().max(200).nullable(),
+  sourceUrl: z.url().nullable(),
+  mapping: z.record(z.string(), z.unknown()),
+  respectDay: z.boolean(),
+  followupsEnabled: z.boolean(),
+  appendOptout: z.boolean(),
+  withMenu: z.boolean().default(true),
+  ...settingsShape,
   scheduledAt: z.iso.datetime({ offset: true }).nullable(),
   start: z.boolean(),
   leads: z.array(leadSchema).min(1).max(5000),
@@ -64,9 +100,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     const user = await requireUser(req);
     const b = leadsCampaignSchema.parse(req.body);
     await requireSystemRole(user.id, b.systemId, "supervisor");
-    if (b.maxIntervalS < b.minIntervalS) throw badRequest("Intervalo máximo menor que o mínimo.");
-    if (b.windowEnabled && b.windowEnd === b.windowStart) throw badRequest("O horário de término precisa ser diferente do início.");
-    if (b.batchPauseMaxS < b.batchPauseMinS) throw badRequest("Pausa máxima menor que a mínima.");
+    checkSettings(b);
 
     const { data: c, error } = await db
       .from("campaigns")
@@ -82,17 +116,7 @@ export async function campaignRoutes(app: FastifyInstance) {
         followups_enabled: b.followupsEnabled,
         append_optout: b.appendOptout,
         with_menu: b.withMenu,
-        min_interval_s: b.minIntervalS,
-        max_interval_s: b.maxIntervalS,
-        daily_limit: b.dailyLimit,
-        window_start: b.windowStart,
-        window_end: b.windowEnd,
-        window_enabled: b.windowEnabled,
-        on_overflow: b.onOverflow,
-        batch_size: b.batchSize,
-        batch_pause_min_s: b.batchPauseMinS,
-        batch_pause_max_s: b.batchPauseMaxS,
-        typing: b.typing,
+        ...settingsColumns(b),
         scheduled_at: b.scheduledAt,
         created_by: user.id,
         status: "draft",
@@ -131,6 +155,30 @@ export async function campaignRoutes(app: FastifyInstance) {
       await wakeDispatcher(c.system_id);
     }
     return result;
+  });
+
+  // Edita os ajustes de envio de um lote que ainda não terminou (vale a partir do próximo envio)
+  app.patch<{ Params: { id: string } }>("/campaigns/:id/settings", async (req) => {
+    const user = await requireUser(req);
+    const c = await load(req.params.id);
+    await requireSystemRole(user.id, c.system_id, "supervisor");
+    if (c.status === "completed" || c.status === "canceled") throw badRequest("Este lote já terminou.");
+    const b = updateSettingsSchema.parse(req.body);
+    checkSettings(b);
+    const canReschedule = c.status === "draft" || c.status === "scheduled" || c.status === "paused";
+    if (b.scheduledAt !== undefined && !canReschedule) throw badRequest("O início não pode mudar com o lote enviando. Pause antes.");
+    const { error } = await db
+      .from("campaigns")
+      .update({
+        ...settingsColumns(b),
+        ...(b.name ? { name: b.name } : {}),
+        ...(b.scheduledAt !== undefined ? { scheduled_at: b.scheduledAt } : {}),
+      })
+      .eq("id", c.id);
+    if (error) throw badRequest("Não foi possível salvar os ajustes.");
+    await db.from("audit_logs").insert({ system_id: c.system_id, actor_id: user.id, action: "campaign.settings", entity: "campaign", entity_id: c.id, metadata: b as never });
+    await wakeDispatcher(c.system_id);
+    return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>("/campaigns/:id/start", async (req) => {

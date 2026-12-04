@@ -38,9 +38,15 @@ export interface LeadCampaignInput {
   withMenu: boolean;
   minIntervalS: number;
   maxIntervalS: number;
-  dailyLimit: number;
+  dailyLimit: number | null;
+  windowEnabled: boolean;
   windowStart: string;
   windowEnd: string;
+  onOverflow: "continue" | "stop";
+  batchSize: number | null;
+  batchPauseMinS: number;
+  batchPauseMaxS: number;
+  typing: boolean;
   scheduledAt: string | null;
   start: boolean;
   leads: ReturnType<typeof buildLeads>["leads"];
