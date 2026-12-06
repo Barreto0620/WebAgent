@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import type { NextConfig } from "next";
 
 // Raiz do monorepo. fileURLToPath (e não URL.pathname) para funcionar no Windows
@@ -9,7 +10,21 @@ const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 // Em desenvolvimento o .env fica na raiz (cp .env.example .env), mas o Next só lê
 // o .env da pasta apps/web. Carrega o da raiz sem sobrescrever o que já existir.
 const rootEnv = `${rootDir}.env`;
-if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+const rootEnvFound = existsSync(rootEnv);
+if (rootEnvFound) {
+  for (const [k, v] of Object.entries(parseEnv(readEnvText(rootEnv)))) process.env[k] ??= v;
+}
+
+/**
+ * Lê o .env aceitando UTF-8 (com ou sem BOM) e UTF-16. No Windows, o PowerShell 5
+ * (">" e Out-File) e o Bloco de Notas ("Unicode") gravam em UTF-16, que o Node não lê.
+ */
+function readEnvText(file: string): string {
+  const buf = readFileSync(file);
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
+  if (buf[0] === 0xfe && buf[1] === 0xff) return Buffer.from(buf.subarray(2)).swap16().toString("utf16le");
+  return buf.toString("utf8").replace(/^\uFEFF/, "");
+}
 
 // Em desenvolvimento, falha logo com uma mensagem clara em vez de quebrar em cada página.
 // (No build do Docker as variáveis chegam por ARG/ENV e NODE_ENV é "production".)
@@ -18,8 +33,11 @@ if (process.env.NODE_ENV !== "production") {
   if (missing.length) {
     throw new Error(
       `Faltam variáveis de ambiente: ${missing.join(", ")}.\n` +
-        `Crie o arquivo ${rootEnv} a partir do .env.example (no Windows: Copy-Item .env.example .env) ` +
-        `e reinicie o pnpm dev. Atenção: o nome deve ser exatamente ".env", sem ".txt" no final.`,
+        (rootEnvFound
+          ? `O arquivo ${rootEnv} existe, mas essas variáveis não estão nele (ou estão vazias). Confira os nomes e os valores.`
+          : `Crie o arquivo ${rootEnv} a partir do .env.example (no Windows: Copy-Item .env.example .env). ` +
+            `O nome deve ser exatamente ".env", sem ".txt" no final.`) +
+        ` Depois reinicie o pnpm dev.`,
     );
   }
 }
