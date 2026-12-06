@@ -9,14 +9,28 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
   const token = data.session?.access_token;
   if (!token) throw new Error("Sessão expirada. Entre novamente.");
 
-  const res = await fetch(`${API_URL}${path}`, {
-    method: init.method ?? "GET",
-    // Content-Type só quando há corpo: a API recusa JSON vazio
-    headers: init.body === undefined ? { Authorization: `Bearer ${token}` } : { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(30_000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: init.method ?? "GET",
+      // Content-Type só quando há corpo: a API recusa JSON vazio
+      headers: init.body === undefined ? { Authorization: `Bearer ${token}` } : { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (err) {
+    // "fetch failed" não diz nada para quem usa: explica que a API não respondeu
+    const timeout = err instanceof Error && err.name === "TimeoutError";
+    console.error(`[api] ${init.method ?? "GET"} ${API_URL}${path}:`, err);
+    throw new Error(
+      timeout
+        ? "A API demorou demais para responder. Tente de novo em instantes."
+        : process.env.NODE_ENV === "production"
+          ? "Não foi possível falar com a API do WebAgent. Tente de novo em instantes."
+          : `A API não está respondendo em ${API_URL}. Ela precisa estar rodando para esta ação (veja o terminal do pnpm dev).`,
+    );
+  }
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) throw new Error(json.error ?? `Falha na API (${res.status})`);
   return json;
