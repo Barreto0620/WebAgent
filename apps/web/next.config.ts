@@ -1,4 +1,15 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
+
+// Raiz do monorepo. fileURLToPath (e não URL.pathname) para funcionar no Windows
+// e em caminhos com espaço: pathname devolve "/C:/Users/Nome%20Sobrenome/...".
+const rootDir = fileURLToPath(new URL("../../", import.meta.url));
+
+// Em desenvolvimento o .env fica na raiz (cp .env.example .env), mas o Next só lê
+// o .env da pasta apps/web. Carrega o da raiz sem sobrescrever o que já existir.
+const rootEnv = `${rootDir}.env`;
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
@@ -19,7 +30,7 @@ const config: NextConfig = {
     // Voltar a uma aba visitada há pouco abre na hora (dados recarregam em segundo plano ao salvar algo)
     staleTimes: { dynamic: 30, static: 180 },
   },
-  outputFileTracingRoot: new URL("../../", import.meta.url).pathname,
+  outputFileTracingRoot: rootDir,
   images: { remotePatterns: [{ protocol: "https", hostname: "*.supabase.co" }, { protocol: "https", hostname: "pps.whatsapp.net" }] },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
