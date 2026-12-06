@@ -24,3 +24,14 @@ export function maskPhone(e164: string): string {
 export function phoneFromJid(jid: string): string {
   return jid.split("@")[0]?.split(":")[0] ?? jid;
 }
+
+/** Telefone completo para leitura humana. Ex.: 5511987652100 → +55 (11) 98765-2100 */
+export function formatPhone(e164: string): string {
+  const d = e164.replace(/\D/g, "");
+  if (d.startsWith("55") && (d.length === 12 || d.length === 13)) {
+    const local = d.slice(4);
+    const cut = local.length - 4;
+    return `+55 (${d.slice(2, 4)}) ${local.slice(0, cut)}-${local.slice(cut)}`;
+  }
+  return d ? `+${d}` : e164;
+}

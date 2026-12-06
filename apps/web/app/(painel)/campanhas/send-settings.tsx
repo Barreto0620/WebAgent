@@ -2,7 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CalendarClock, Clock, Gauge, Hourglass, Keyboard, ShieldCheck, TimerReset } from "lucide-react";
 import {
+  SAFE_MIN_INTERVAL_S,
   SPEED_PRESETS,
+  describeInterval,
   forecastQueue,
   isoToZonedLocal,
   sortQueue,
@@ -68,16 +70,17 @@ export function defaultSendSettings(): SendSettingsValue {
     windowEnd: "18:00",
     windowStartAuto: true,
     onOverflow: "continue",
+    // Padrão anti-bloqueio: 8 a 10 min entre leads (cerca de 60 por dia das 9h às 18h)
     speed: "safe",
-    minIntervalS: 45,
-    maxIntervalS: 120,
-    batchEnabled: true,
+    minIntervalS: 480,
+    maxIntervalS: 600,
+    batchEnabled: false,
     batchSize: 20,
     batchPauseMinMin: 5,
     batchPauseMaxMin: 10,
     typing: true,
     limitEnabled: true,
-    dailyLimit: 100,
+    dailyLimit: 60,
   };
 }
 
@@ -317,7 +320,7 @@ export function SendSettings({
   }, [now, valid, pendingCount, v, timezone, queue, self]);
 
   const crossesMidnight = v.windowEnabled && v.windowStart && v.windowEnd && v.windowEnd < v.windowStart;
-  const risky = v.minIntervalS < 20 || (!v.limitEnabled && !v.batchEnabled);
+  const risky = v.minIntervalS < SAFE_MIN_INTERVAL_S || !v.limitEnabled;
 
   return (
     <div className="flex flex-col">
@@ -371,10 +374,10 @@ export function SendSettings({
         )}
       </Row>
 
-      <Row icon={Gauge} title="Velocidade" hint="Intervalo sorteado entre uma mensagem e outra.">
+      <Row icon={Gauge} title="Velocidade" hint="Intervalo sorteado entre um lead e outro. Recomendado: 8 a 10 minutos.">
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Velocidade">
-            {[...SPEED_PRESETS.map((s) => ({ id: s.id as SpeedId, label: s.label, desc: `${s.min} a ${s.max} s`, min: s.min, max: s.max })), { id: "custom" as SpeedId, label: "Personalizada", desc: "você define", min: 0, max: 0 }].map((s) => (
+            {[...SPEED_PRESETS.map((s) => ({ id: s.id as SpeedId, label: s.label, desc: describeInterval(s.min, s.max), min: s.min, max: s.max })), { id: "custom" as SpeedId, label: "Personalizada", desc: "você define", min: 0, max: 0 }].map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -384,7 +387,10 @@ export function SendSettings({
                 className={cn("rounded-xl border px-3 py-2 text-left", v.speed === s.id ? "border-primary bg-primary/8" : "border-line hover:border-primary/40")}
               >
                 <span className="block text-sm font-semibold">{s.label}</span>
-                <span className={cn("block text-xs", s.id === "fast" ? "text-gold" : "text-muted")}>{s.desc}</span>
+                <span className={cn("block text-xs", s.id !== "custom" && s.min < SAFE_MIN_INTERVAL_S ? "text-gold" : "text-muted")}>
+                  {s.desc}
+                  {s.id === "safe" && " · recomendada"}
+                </span>
               </button>
             ))}
           </div>
@@ -395,6 +401,9 @@ export function SendSettings({
               <span className="text-muted">e</span>
               <Num id={`${idPrefix}-max`} label="Intervalo máximo em segundos" value={v.maxIntervalS} min={5} max={3600} onChange={(maxIntervalS) => set({ maxIntervalS })} className={cn(errors.interval && "border-danger")} />
               <span className="text-muted">segundos</span>
+              {Number.isFinite(v.minIntervalS) && Number.isFinite(v.maxIntervalS) && v.maxIntervalS >= v.minIntervalS && (
+                <span className="text-xs text-muted">({describeInterval(v.minIntervalS, v.maxIntervalS)})</span>
+              )}
             </div>
           )}
           {errors.interval && <p className="text-xs text-danger">{errors.interval}</p>}
@@ -404,7 +413,7 @@ export function SendSettings({
       <Row
         icon={Hourglass}
         title="Pausa em blocos"
-        hint="Quebra o ritmo constante, que é o padrão mais fácil de o WhatsApp identificar como robô."
+        hint="Pausa extra de tempos em tempos. Opcional com o intervalo de 8 a 10 min."
         control={<Switch id={`${idPrefix}-batch`} label="Pausa em blocos" checked={v.batchEnabled} onChange={(batchEnabled) => set({ batchEnabled })} />}
       >
         {v.batchEnabled && (
@@ -502,7 +511,7 @@ export function SendSettings({
           {risky && (
             <p className="flex items-start gap-2 text-gold">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {v.minIntervalS < 20 ? "Intervalo abaixo de 20 s aumenta muito o risco de bloqueio." : "Sem limite diário e sem pausa em blocos o risco de bloqueio é alto."}
+              {v.minIntervalS < SAFE_MIN_INTERVAL_S ? "Intervalo abaixo de 8 minutos aumenta o risco de bloqueio do número. O recomendado é 8 a 10 min." : "Sem limite diário o risco de bloqueio é alto."}
             </p>
           )}
         </div>

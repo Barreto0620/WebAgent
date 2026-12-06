@@ -157,15 +157,21 @@ export function MenuEditor({ initial, systemName }: { initial: LeadMenuConfig; s
         <Card>
           <CardHeader title="Quando o lead responde fora do menu" />
           <div className="flex flex-col gap-4 p-5">
-            <Field label="Mensagem pedindo o número" htmlFor="fb">
-              <Textarea id="fb" value={cfg.fallback} onChange={(e) => setCfg({ ...cfg, fallback: e.target.value })} rows={2} maxLength={500} />
-            </Field>
-            <Field label={`Depois de ${cfg.max_fallbacks} tentativa(s), passa para um atendente com`} htmlFor="fbh">
+            <Field
+              label={cfg.max_fallbacks === 0 ? "Mensagem ao passar para o analista de plantão" : `Depois de ${cfg.max_fallbacks} tentativa(s), passa para o plantão com`}
+              htmlFor="fbh"
+              hint="Quem estiver na vez em Plantão recebe um aviso no WhatsApp com o nome e o telefone do lead."
+            >
               <Textarea id="fbh" value={cfg.fallback_handoff} onChange={(e) => setCfg({ ...cfg, fallback_handoff: e.target.value })} rows={2} maxLength={500} />
             </Field>
-            <Field label="Tentativas antes de chamar um atendente" htmlFor="fbn" hint="Áudio, foto ou vídeo vão direto para um atendente.">
+            <Field label="Pedir o número de novo antes de chamar o plantão" htmlFor="fbn" hint="0 = recomendado: passa direto para o analista. Áudio, foto ou vídeo sempre vão direto.">
               <Input id="fbn" type="number" min={0} max={5} value={cfg.max_fallbacks} onChange={(e) => setCfg({ ...cfg, max_fallbacks: Math.max(0, Math.min(5, Number(e.target.value) || 0)) })} className="w-24" />
             </Field>
+            {cfg.max_fallbacks > 0 && (
+              <Field label="Mensagem pedindo o número" htmlFor="fb">
+                <Textarea id="fb" value={cfg.fallback} onChange={(e) => setCfg({ ...cfg, fallback: e.target.value })} rows={2} maxLength={500} />
+              </Field>
+            )}
           </div>
         </Card>
       </div>
@@ -222,7 +228,7 @@ function Simulator({ cfg, vars, systemName }: { cfg: LeadMenuConfig; vars: Recor
     const text = renderTemplate(o.text ?? "", vars);
     const next = (o.action === "reply" || o.action === "goto") && o.next && cfg.menus[o.next] ? o.next : null;
     const reply = next ? [text, renderMenu(cfg.menus[next]!, vars)].filter(Boolean).join("\n\n") : text;
-    const status = o.action === "handoff" ? "→ conversa vai para a Fila (lead quente)" : o.action === "optout" ? "→ contato descadastrado e conversa encerrada" : !next ? "→ robô encerra e aguarda" : null;
+    const status = o.action === "handoff" ? "→ analista de plantão é avisado no WhatsApp" : o.action === "optout" ? "→ contato descadastrado e conversa encerrada" : !next ? "→ robô encerra e aguarda" : null;
     setChat([...messages, { from: "lead", text: key }, ...(reply ? [{ from: "bot" as const, text: reply }] : []), ...(status ? [{ from: "bot" as const, text: `__${status}` }] : [])]);
     setMenuId(next);
   }

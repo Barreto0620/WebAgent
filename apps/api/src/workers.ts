@@ -4,6 +4,7 @@ import { config } from "./config";
 import { createRedis } from "./lib/redis";
 import { consumeWake, maintenanceQueue, scheduleDispatch, type CampaignJob, type OutboundJob } from "./queues";
 import { deliverMessage } from "./services/outbound";
+import { deliverAlert } from "./services/oncall";
 import { runHeartbeat } from "./jobs/heartbeat";
 import { runRetention } from "./jobs/retention";
 import { dispatch, legacyTick, sweepDispatchers } from "./services/campaigns";
@@ -13,7 +14,8 @@ export async function startWorkers(log: FastifyBaseLogger) {
   // Envio: 1 mensagem por vez, com intervalo mínimo entre envios (protege o número contra bloqueio)
   const outbound = new Worker<OutboundJob>(
     "outbound",
-    async (job: Job<OutboundJob>) => deliverMessage(job.data.messageId, job.data.typingMs),
+    async (job: Job<OutboundJob>) =>
+      job.data.alertId ? deliverAlert(job.data.alertId) : job.data.messageId ? deliverMessage(job.data.messageId, job.data.typingMs) : undefined,
     {
       connection: createRedis(),
       concurrency: 1,
@@ -21,7 +23,7 @@ export async function startWorkers(log: FastifyBaseLogger) {
     },
   );
   outbound.on("failed", (job, err) =>
-    log.warn({ messageId: job?.data.messageId, attempt: job?.attemptsMade, err: err.message }, "envio falhou"),
+    log.warn({ messageId: job?.data.messageId, alertId: job?.data.alertId, attempt: job?.attemptsMade, err: err.message }, "envio falhou"),
   );
 
   const maintenance = new Worker(

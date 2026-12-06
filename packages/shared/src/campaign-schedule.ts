@@ -50,11 +50,25 @@ export function isoToZonedLocal(iso: string | Date, tz: string): string {
   return `${p.isoDate}T${hh}:${mm}`;
 }
 
+/**
+ * Velocidades prontas (segundos entre um lead e outro). "Segura" (8 a 10 min) é o padrão:
+ * intervalos curtos foram o que levou o número a ser bloqueado pelo WhatsApp.
+ */
 export const SPEED_PRESETS = [
-  { id: "safe", label: "Segura", min: 45, max: 120 },
-  { id: "normal", label: "Normal", min: 20, max: 60 },
-  { id: "fast", label: "Rápida", min: 10, max: 30 },
+  { id: "safe", label: "Segura", min: 480, max: 600 },
+  { id: "normal", label: "Moderada", min: 240, max: 360 },
+  { id: "fast", label: "Acelerada", min: 60, max: 180 },
 ] as const;
+
+/** Intervalo mínimo recomendado entre leads (abaixo disso o painel alerta risco de bloqueio). */
+export const SAFE_MIN_INTERVAL_S = 480;
+
+/** "8 a 10 min", "45 s a 2 min"… */
+export function describeInterval(minS: number, maxS: number): string {
+  const one = (s: number) => (s >= 60 ? `${Number.isInteger(s / 60) ? s / 60 : (s / 60).toFixed(1).replace(".", ",")} min` : `${s} s`);
+  if (minS >= 60 && maxS >= 60) return `${one(minS).replace(" min", "")} a ${one(maxS)}`;
+  return `${one(minS)} a ${one(maxS)}`;
+}
 
 export interface LoteSettings {
   minIntervalS: number;

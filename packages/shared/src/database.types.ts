@@ -9,397 +9,13 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
     PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
-      social_accounts: {
-        Row: {
-          avatar_url: string | null
-          connected_by: string | null
-          created_at: string
-          external_id: string
-          id: string
-          name: string
-          provider: Database["public"]["Enums"]["social_provider"]
-          status: string
-          status_detail: string | null
-          system_id: string
-          token_expires_at: string | null
-          updated_at: string
-          username: string | null
-        }
-        Insert: {
-          avatar_url?: string | null
-          connected_by?: string | null
-          created_at?: string
-          external_id: string
-          id?: string
-          name: string
-          provider: Database["public"]["Enums"]["social_provider"]
-          status?: string
-          status_detail?: string | null
-          system_id: string
-          token_expires_at?: string | null
-          updated_at?: string
-          username?: string | null
-        }
-        Update: {
-          avatar_url?: string | null
-          connected_by?: string | null
-          created_at?: string
-          external_id?: string
-          id?: string
-          name?: string
-          provider?: Database["public"]["Enums"]["social_provider"]
-          status?: string
-          status_detail?: string | null
-          system_id?: string
-          token_expires_at?: string | null
-          updated_at?: string
-          username?: string | null
-        }
-        Relationships: [
-          { foreignKeyName: "social_accounts_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
-        ]
-      }
-      social_account_secrets: {
-        Row: {
-          access_token: string
-          account_id: string
-          extra: Json
-          refresh_expires_at: string | null
-          refresh_token: string | null
-          updated_at: string
-        }
-        Insert: {
-          access_token: string
-          account_id: string
-          extra?: Json
-          refresh_expires_at?: string | null
-          refresh_token?: string | null
-          updated_at?: string
-        }
-        Update: {
-          access_token?: string
-          account_id?: string
-          extra?: Json
-          refresh_expires_at?: string | null
-          refresh_token?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          { foreignKeyName: "social_account_secrets_account_id_fkey"; columns: ["account_id"]; isOneToOne: true; referencedRelation: "social_accounts"; referencedColumns: ["id"] },
-        ]
-      }
-      posts: {
-        Row: {
-          caption: string
-          created_at: string
-          created_by: string | null
-          error: string | null
-          hashtags: string[]
-          id: string
-          media: Json
-          published_at: string | null
-          scheduled_at: string | null
-          status: Database["public"]["Enums"]["post_status"]
-          system_id: string
-          updated_at: string
-        }
-        Insert: {
-          caption?: string
-          created_at?: string
-          created_by?: string | null
-          error?: string | null
-          hashtags?: string[]
-          id?: string
-          media?: Json
-          published_at?: string | null
-          scheduled_at?: string | null
-          status?: Database["public"]["Enums"]["post_status"]
-          system_id: string
-          updated_at?: string
-        }
-        Update: {
-          caption?: string
-          created_at?: string
-          created_by?: string | null
-          error?: string | null
-          hashtags?: string[]
-          id?: string
-          media?: Json
-          published_at?: string | null
-          scheduled_at?: string | null
-          status?: Database["public"]["Enums"]["post_status"]
-          system_id?: string
-          updated_at?: string
-        }
-        Relationships: [
-          { foreignKeyName: "posts_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
-        ]
-      }
-      post_targets: {
-        Row: {
-          account_id: string
-          error: string | null
-          external_id: string | null
-          id: string
-          permalink: string | null
-          post_id: string
-          published_at: string | null
-          status: Database["public"]["Enums"]["post_target_status"]
-          system_id: string
-        }
-        Insert: {
-          account_id: string
-          error?: string | null
-          external_id?: string | null
-          id?: string
-          permalink?: string | null
-          post_id: string
-          published_at?: string | null
-          status?: Database["public"]["Enums"]["post_target_status"]
-          system_id: string
-        }
-        Update: {
-          account_id?: string
-          error?: string | null
-          external_id?: string | null
-          id?: string
-          permalink?: string | null
-          post_id?: string
-          published_at?: string | null
-          status?: Database["public"]["Enums"]["post_target_status"]
-          system_id?: string
-        }
-        Relationships: [
-          { foreignKeyName: "post_targets_account_id_fkey"; columns: ["account_id"]; isOneToOne: false; referencedRelation: "social_accounts"; referencedColumns: ["id"] },
-          { foreignKeyName: "post_targets_post_id_fkey"; columns: ["post_id"]; isOneToOne: false; referencedRelation: "posts"; referencedColumns: ["id"] },
-          { foreignKeyName: "post_targets_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
-        ]
-      }
-      campaigns: {
-        Row: {
-          with_menu: boolean
-          kind: string
-          source_name: string | null
-          source_url: string | null
-          mapping: Json
-          respect_day: boolean
-          followups_enabled: boolean
-          append_optout: boolean
-          replied: number
-          opted_out: number
-          audience_tags: string[]
-          created_at: string
-          created_by: string | null
-          daily_limit: number | null
-          window_enabled: boolean
-          on_overflow: string
-          batch_size: number | null
-          batch_pause_min_s: number
-          batch_pause_max_s: number
-          batch_count: number
-          typing: boolean
-          failed: number
-          finished_at: string | null
-          id: string
-          max_interval_s: number
-          message: string
-          min_interval_s: number
-          name: string
-          scheduled_at: string | null
-          sent: number
-          skipped: number
-          started_at: string | null
-          status: Database["public"]["Enums"]["campaign_status"]
-          system_id: string
-          total: number
-          updated_at: string
-          window_end: string
-          window_start: string
-        }
-        Insert: {
-          with_menu?: boolean
-          kind?: string
-          source_name?: string | null
-          source_url?: string | null
-          mapping?: Json
-          respect_day?: boolean
-          followups_enabled?: boolean
-          append_optout?: boolean
-          replied?: number
-          opted_out?: number
-          audience_tags?: string[]
-          created_at?: string
-          created_by?: string | null
-          daily_limit?: number | null
-          window_enabled?: boolean
-          on_overflow?: string
-          batch_size?: number | null
-          batch_pause_min_s?: number
-          batch_pause_max_s?: number
-          batch_count?: number
-          typing?: boolean
-          failed?: number
-          finished_at?: string | null
-          id?: string
-          max_interval_s?: number
-          message: string
-          min_interval_s?: number
-          name: string
-          scheduled_at?: string | null
-          sent?: number
-          skipped?: number
-          started_at?: string | null
-          status?: Database["public"]["Enums"]["campaign_status"]
-          system_id: string
-          total?: number
-          updated_at?: string
-          window_end?: string
-          window_start?: string
-        }
-        Update: {
-          with_menu?: boolean
-          kind?: string
-          source_name?: string | null
-          source_url?: string | null
-          mapping?: Json
-          respect_day?: boolean
-          followups_enabled?: boolean
-          append_optout?: boolean
-          replied?: number
-          opted_out?: number
-          audience_tags?: string[]
-          created_at?: string
-          created_by?: string | null
-          daily_limit?: number | null
-          window_enabled?: boolean
-          on_overflow?: string
-          batch_size?: number | null
-          batch_pause_min_s?: number
-          batch_pause_max_s?: number
-          batch_count?: number
-          typing?: boolean
-          failed?: number
-          finished_at?: string | null
-          id?: string
-          max_interval_s?: number
-          message?: string
-          min_interval_s?: number
-          name?: string
-          scheduled_at?: string | null
-          sent?: number
-          skipped?: number
-          started_at?: string | null
-          status?: Database["public"]["Enums"]["campaign_status"]
-          system_id?: string
-          total?: number
-          updated_at?: string
-          window_end?: string
-          window_start?: string
-        }
-        Relationships: [
-          { foreignKeyName: "campaigns_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
-        ]
-      }
-      campaign_dispatch: {
-        Row: {
-          system_id: string
-          next_at: string | null
-          current_campaign_id: string | null
-          note: string | null
-          updated_at: string
-        }
-        Insert: {
-          system_id: string
-          next_at?: string | null
-          current_campaign_id?: string | null
-          note?: string | null
-          updated_at?: string
-        }
-        Update: {
-          system_id?: string
-          next_at?: string | null
-          current_campaign_id?: string | null
-          note?: string | null
-          updated_at?: string
-        }
-        Relationships: []
-      }
-      campaign_recipients: {
-        Row: {
-          funnel: string[]
-          stage: string | null
-          lead_name: string | null
-          message: string | null
-          followups: Json
-          row_data: Json
-          send_after: string | null
-          step: number
-          next_at: string | null
-          last_sent_at: string | null
-          replied_at: string | null
-          campaign_id: string
-          contact_id: string
-          error: string | null
-          id: string
-          message_id: string | null
-          sent_at: string | null
-          status: Database["public"]["Enums"]["recipient_status"]
-          system_id: string
-        }
-        Insert: {
-          funnel?: string[]
-          stage?: string | null
-          lead_name?: string | null
-          message?: string | null
-          followups?: Json
-          row_data?: Json
-          send_after?: string | null
-          step?: number
-          next_at?: string | null
-          last_sent_at?: string | null
-          replied_at?: string | null
-          campaign_id: string
-          contact_id: string
-          error?: string | null
-          id?: string
-          message_id?: string | null
-          sent_at?: string | null
-          status?: Database["public"]["Enums"]["recipient_status"]
-          system_id: string
-        }
-        Update: {
-          funnel?: string[]
-          stage?: string | null
-          lead_name?: string | null
-          message?: string | null
-          followups?: Json
-          row_data?: Json
-          send_after?: string | null
-          step?: number
-          next_at?: string | null
-          last_sent_at?: string | null
-          replied_at?: string | null
-          campaign_id?: string
-          contact_id?: string
-          error?: string | null
-          id?: string
-          message_id?: string | null
-          sent_at?: string | null
-          status?: Database["public"]["Enums"]["recipient_status"]
-          system_id?: string
-        }
-        Relationships: [
-          { foreignKeyName: "campaign_recipients_campaign_id_fkey"; columns: ["campaign_id"]; isOneToOne: false; referencedRelation: "campaigns"; referencedColumns: ["id"] },
-          { foreignKeyName: "campaign_recipients_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
-          { foreignKeyName: "campaign_recipients_message_id_fkey"; columns: ["message_id"]; isOneToOne: false; referencedRelation: "messages"; referencedColumns: ["id"] },
-          { foreignKeyName: "campaign_recipients_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
-        ]
-      }
       audit_logs: {
         Row: {
           action: string
@@ -408,9 +24,10 @@ export type Database = {
           entity: string
           entity_id: string | null
           id: number
-          metadata: Json
+          metadata: NonNullable<Json>
           system_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -418,7 +35,7 @@ export type Database = {
           entity: string
           entity_id?: string | null
           id?: never
-          metadata?: Json
+          metadata?: NonNullable<Json>
           system_id?: string | null
         }
         Update: {
@@ -428,11 +45,17 @@ export type Database = {
           entity?: string
           entity_id?: string | null
           id?: never
-          metadata?: Json
+          metadata?: NonNullable<Json>
           system_id?: string | null
         }
         Relationships: [
-          { foreignKeyName: "audit_logs_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "audit_logs_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       business_hours: {
@@ -446,6 +69,7 @@ export type Database = {
           system_id: string
           weekday: number
         }
+        ComputedFields: never
         Insert: {
           break_end?: string | null
           break_start?: string | null
@@ -467,15 +91,308 @@ export type Database = {
           weekday?: number
         }
         Relationships: [
-          { foreignKeyName: "business_hours_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "business_hours_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_dispatch: {
+        Row: {
+          current_campaign_id: string | null
+          next_at: string | null
+          note: string | null
+          system_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          current_campaign_id?: string | null
+          next_at?: string | null
+          note?: string | null
+          system_id: string
+          updated_at?: string
+        }
+        Update: {
+          current_campaign_id?: string | null
+          next_at?: string | null
+          note?: string | null
+          system_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_dispatch_current_campaign_id_fkey"
+            columns: ["current_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_dispatch_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: true
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaign_recipients: {
+        Row: {
+          campaign_id: string
+          contact_id: string
+          error: string | null
+          followups: NonNullable<Json>
+          funnel: string[]
+          id: string
+          last_sent_at: string | null
+          lead_name: string | null
+          message: string | null
+          message_id: string | null
+          next_at: string | null
+          replied_at: string | null
+          row_data: NonNullable<Json>
+          send_after: string | null
+          sent_at: string | null
+          stage: string | null
+          status: Database["public"]["Enums"]["recipient_status"]
+          step: number
+          system_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          contact_id: string
+          error?: string | null
+          followups?: NonNullable<Json>
+          funnel?: string[]
+          id?: string
+          last_sent_at?: string | null
+          lead_name?: string | null
+          message?: string | null
+          message_id?: string | null
+          next_at?: string | null
+          replied_at?: string | null
+          row_data?: NonNullable<Json>
+          send_after?: string | null
+          sent_at?: string | null
+          stage?: string | null
+          status?: Database["public"]["Enums"]["recipient_status"]
+          step?: number
+          system_id: string
+        }
+        Update: {
+          campaign_id?: string
+          contact_id?: string
+          error?: string | null
+          followups?: NonNullable<Json>
+          funnel?: string[]
+          id?: string
+          last_sent_at?: string | null
+          lead_name?: string | null
+          message?: string | null
+          message_id?: string | null
+          next_at?: string | null
+          replied_at?: string | null
+          row_data?: NonNullable<Json>
+          send_after?: string | null
+          sent_at?: string | null
+          stage?: string | null
+          status?: Database["public"]["Enums"]["recipient_status"]
+          step?: number
+          system_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaigns: {
+        Row: {
+          append_optout: boolean
+          audience_tags: string[]
+          batch_count: number
+          batch_pause_max_s: number
+          batch_pause_min_s: number
+          batch_size: number | null
+          created_at: string
+          created_by: string | null
+          daily_limit: number | null
+          failed: number
+          finished_at: string | null
+          followups_enabled: boolean
+          id: string
+          kind: string
+          mapping: NonNullable<Json>
+          max_interval_s: number
+          message: string
+          min_interval_s: number
+          name: string
+          on_overflow: string
+          opted_out: number
+          replied: number
+          respect_day: boolean
+          scheduled_at: string | null
+          sent: number
+          skipped: number
+          source_name: string | null
+          source_url: string | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["campaign_status"]
+          system_id: string
+          total: number
+          typing: boolean
+          updated_at: string
+          window_enabled: boolean
+          window_end: string
+          window_start: string
+          with_menu: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          append_optout?: boolean
+          audience_tags?: string[]
+          batch_count?: number
+          batch_pause_max_s?: number
+          batch_pause_min_s?: number
+          batch_size?: number | null
+          created_at?: string
+          created_by?: string | null
+          daily_limit?: number | null
+          failed?: number
+          finished_at?: string | null
+          followups_enabled?: boolean
+          id?: string
+          kind?: string
+          mapping?: NonNullable<Json>
+          max_interval_s?: number
+          message: string
+          min_interval_s?: number
+          name: string
+          on_overflow?: string
+          opted_out?: number
+          replied?: number
+          respect_day?: boolean
+          scheduled_at?: string | null
+          sent?: number
+          skipped?: number
+          source_name?: string | null
+          source_url?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["campaign_status"]
+          system_id: string
+          total?: number
+          typing?: boolean
+          updated_at?: string
+          window_enabled?: boolean
+          window_end?: string
+          window_start?: string
+          with_menu?: boolean
+        }
+        Update: {
+          append_optout?: boolean
+          audience_tags?: string[]
+          batch_count?: number
+          batch_pause_max_s?: number
+          batch_pause_min_s?: number
+          batch_size?: number | null
+          created_at?: string
+          created_by?: string | null
+          daily_limit?: number | null
+          failed?: number
+          finished_at?: string | null
+          followups_enabled?: boolean
+          id?: string
+          kind?: string
+          mapping?: NonNullable<Json>
+          max_interval_s?: number
+          message?: string
+          min_interval_s?: number
+          name?: string
+          on_overflow?: string
+          opted_out?: number
+          replied?: number
+          respect_day?: boolean
+          scheduled_at?: string | null
+          sent?: number
+          skipped?: number
+          source_name?: string | null
+          source_url?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["campaign_status"]
+          system_id?: string
+          total?: number
+          typing?: boolean
+          updated_at?: string
+          window_enabled?: boolean
+          window_end?: string
+          window_start?: string
+          with_menu?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaigns_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       channel_secrets: {
-        Row: { channel_id: string; data: Json; updated_at: string }
-        Insert: { channel_id: string; data?: Json; updated_at?: string }
-        Update: { channel_id?: string; data?: Json; updated_at?: string }
+        Row: {
+          channel_id: string
+          data: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel_id: string
+          data?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          channel_id?: string
+          data?: NonNullable<Json>
+          updated_at?: string
+        }
         Relationships: [
-          { foreignKeyName: "channel_secrets_channel_id_fkey"; columns: ["channel_id"]; isOneToOne: true; referencedRelation: "channels"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "channel_secrets_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: true
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
         ]
       }
       channels: {
@@ -495,6 +412,7 @@ export type Database = {
           type: Database["public"]["Enums"]["channel_type"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           connected_at?: string | null
           created_at?: string
@@ -528,7 +446,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "channels_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "channels_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       consent_events: {
@@ -542,6 +466,7 @@ export type Database = {
           status: Database["public"]["Enums"]["consent_status"]
           system_id: string
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           contact_id: string
@@ -563,8 +488,20 @@ export type Database = {
           system_id?: string
         }
         Relationships: [
-          { foreignKeyName: "consent_events_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
-          { foreignKeyName: "consent_events_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "consent_events_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "consent_events_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       contacts: {
@@ -584,6 +521,7 @@ export type Database = {
           tags: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           consent_status?: Database["public"]["Enums"]["consent_status"]
@@ -617,28 +555,34 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "contacts_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "contacts_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       conversations: {
         Row: {
-          bot_state: Json | null
-          origin: string
-          csat_requested_at: string | null
-          csat_answered_at: string | null
           assignee_id: string | null
+          bot_state: Json | null
           channel_id: string
           contact_id: string
           created_at: string
+          csat_answered_at: string | null
+          csat_requested_at: string | null
           csat_score: number | null
+          discard_reason: string | null
           discarded_at: string | null
           discarded_by: string | null
-          discard_reason: string | null
           first_response_at: string | null
           id: string
           last_message_at: string
           last_message_preview: string | null
           opened_outside_hours: boolean
+          origin: string
           protocol: string
           resolved_at: string | null
           status: Database["public"]["Enums"]["conversation_status"]
@@ -646,24 +590,25 @@ export type Database = {
           unread_count: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          bot_state?: Json | null
-          origin?: string
-          csat_requested_at?: string | null
-          csat_answered_at?: string | null
           assignee_id?: string | null
+          bot_state?: Json | null
           channel_id: string
           contact_id: string
           created_at?: string
+          csat_answered_at?: string | null
+          csat_requested_at?: string | null
           csat_score?: number | null
+          discard_reason?: string | null
           discarded_at?: string | null
           discarded_by?: string | null
-          discard_reason?: string | null
           first_response_at?: string | null
           id?: string
           last_message_at?: string
           last_message_preview?: string | null
           opened_outside_hours?: boolean
+          origin?: string
           protocol: string
           resolved_at?: string | null
           status?: Database["public"]["Enums"]["conversation_status"]
@@ -672,23 +617,23 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          bot_state?: Json | null
-          origin?: string
-          csat_requested_at?: string | null
-          csat_answered_at?: string | null
           assignee_id?: string | null
+          bot_state?: Json | null
           channel_id?: string
           contact_id?: string
           created_at?: string
+          csat_answered_at?: string | null
+          csat_requested_at?: string | null
           csat_score?: number | null
+          discard_reason?: string | null
           discarded_at?: string | null
           discarded_by?: string | null
-          discard_reason?: string | null
           first_response_at?: string | null
           id?: string
           last_message_at?: string
           last_message_preview?: string | null
           opened_outside_hours?: boolean
+          origin?: string
           protocol?: string
           resolved_at?: string | null
           status?: Database["public"]["Enums"]["conversation_status"]
@@ -697,9 +642,27 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
-          { foreignKeyName: "conversations_channel_id_fkey"; columns: ["channel_id"]; isOneToOne: false; referencedRelation: "channels"; referencedColumns: ["id"] },
-          { foreignKeyName: "conversations_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
-          { foreignKeyName: "conversations_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "conversations_channel_id_fkey"
+            columns: ["channel_id"]
+            isOneToOne: false
+            referencedRelation: "channels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       cookie_consents: {
@@ -714,6 +677,7 @@ export type Database = {
           user_id: string | null
           version: string
         }
+        ComputedFields: never
         Insert: {
           analytics?: boolean
           anon_id?: string | null
@@ -753,6 +717,7 @@ export type Database = {
           system_id: string
           type: Database["public"]["Enums"]["data_request_type"]
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           created_at?: string
@@ -782,16 +747,53 @@ export type Database = {
           type?: Database["public"]["Enums"]["data_request_type"]
         }
         Relationships: [
-          { foreignKeyName: "data_requests_contact_id_fkey"; columns: ["contact_id"]; isOneToOne: false; referencedRelation: "contacts"; referencedColumns: ["id"] },
-          { foreignKeyName: "data_requests_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "data_requests_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "data_requests_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       holidays: {
-        Row: { created_at: string; date: string; id: string; name: string; system_id: string | null }
-        Insert: { created_at?: string; date: string; id?: string; name: string; system_id?: string | null }
-        Update: { created_at?: string; date?: string; id?: string; name?: string; system_id?: string | null }
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          name: string
+          system_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          name: string
+          system_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          name?: string
+          system_id?: string | null
+        }
         Relationships: [
-          { foreignKeyName: "holidays_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "holidays_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       messages: {
@@ -812,6 +814,7 @@ export type Database = {
           system_id: string
           type: Database["public"]["Enums"]["message_type"]
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           conversation_id: string
@@ -847,8 +850,243 @@ export type Database = {
           type?: Database["public"]["Enums"]["message_type"]
         }
         Relationships: [
-          { foreignKeyName: "messages_conversation_id_fkey"; columns: ["conversation_id"]; isOneToOne: false; referencedRelation: "conversations"; referencedColumns: ["id"] },
-          { foreignKeyName: "messages_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oncall_alerts: {
+        Row: {
+          analyst_id: string | null
+          analyst_name: string
+          body: string
+          conversation_id: string | null
+          created_at: string
+          error: string | null
+          id: string
+          phone: string
+          reason: string
+          sent_at: string | null
+          status: string
+          system_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          analyst_id?: string | null
+          analyst_name: string
+          body: string
+          conversation_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          phone: string
+          reason: string
+          sent_at?: string | null
+          status?: string
+          system_id: string
+        }
+        Update: {
+          analyst_id?: string | null
+          analyst_name?: string
+          body?: string
+          conversation_id?: string | null
+          created_at?: string
+          error?: string | null
+          id?: string
+          phone?: string
+          reason?: string
+          sent_at?: string | null
+          status?: string
+          system_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oncall_alerts_analyst_id_fkey"
+            columns: ["analyst_id"]
+            isOneToOne: false
+            referencedRelation: "oncall_analysts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oncall_alerts_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "oncall_alerts_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      oncall_analysts: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          phone: string
+          position: number
+          system_id: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name: string
+          phone: string
+          position?: number
+          system_id: string
+          user_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          name?: string
+          phone?: string
+          position?: number
+          system_id?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "oncall_analysts_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_targets: {
+        Row: {
+          account_id: string
+          error: string | null
+          external_id: string | null
+          id: string
+          permalink: string | null
+          post_id: string
+          published_at: string | null
+          status: Database["public"]["Enums"]["post_target_status"]
+          system_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          error?: string | null
+          external_id?: string | null
+          id?: string
+          permalink?: string | null
+          post_id: string
+          published_at?: string | null
+          status?: Database["public"]["Enums"]["post_target_status"]
+          system_id: string
+        }
+        Update: {
+          account_id?: string
+          error?: string | null
+          external_id?: string | null
+          id?: string
+          permalink?: string | null
+          post_id?: string
+          published_at?: string | null
+          status?: Database["public"]["Enums"]["post_target_status"]
+          system_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_targets_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_targets_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "post_targets_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posts: {
+        Row: {
+          caption: string
+          created_at: string
+          created_by: string | null
+          error: string | null
+          hashtags: string[]
+          id: string
+          media: NonNullable<Json>
+          published_at: string | null
+          scheduled_at: string | null
+          status: Database["public"]["Enums"]["post_status"]
+          system_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          caption?: string
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          hashtags?: string[]
+          id?: string
+          media?: NonNullable<Json>
+          published_at?: string | null
+          scheduled_at?: string | null
+          status?: Database["public"]["Enums"]["post_status"]
+          system_id: string
+          updated_at?: string
+        }
+        Update: {
+          caption?: string
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          hashtags?: string[]
+          id?: string
+          media?: NonNullable<Json>
+          published_at?: string | null
+          scheduled_at?: string | null
+          status?: Database["public"]["Enums"]["post_status"]
+          system_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posts_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       profiles: {
@@ -861,6 +1099,7 @@ export type Database = {
           theme: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -882,11 +1121,30 @@ export type Database = {
         Relationships: []
       }
       protocol_counters: {
-        Row: { day: string; last_value: number; system_id: string }
-        Insert: { day: string; last_value?: number; system_id: string }
-        Update: { day?: string; last_value?: number; system_id?: string }
+        Row: {
+          day: string
+          last_value: number
+          system_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          last_value?: number
+          system_id: string
+        }
+        Update: {
+          day?: string
+          last_value?: number
+          system_id?: string
+        }
         Relationships: [
-          { foreignKeyName: "protocol_counters_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "protocol_counters_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       quick_replies: {
@@ -899,6 +1157,7 @@ export type Database = {
           system_id: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -918,13 +1177,125 @@ export type Database = {
           title?: string
         }
         Relationships: [
-          { foreignKeyName: "quick_replies_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "quick_replies_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_account_secrets: {
+        Row: {
+          access_token: string
+          account_id: string
+          extra: NonNullable<Json>
+          refresh_expires_at: string | null
+          refresh_token: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          account_id: string
+          extra?: NonNullable<Json>
+          refresh_expires_at?: string | null
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          account_id?: string
+          extra?: NonNullable<Json>
+          refresh_expires_at?: string | null
+          refresh_token?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_account_secrets_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: true
+            referencedRelation: "social_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      social_accounts: {
+        Row: {
+          avatar_url: string | null
+          connected_by: string | null
+          created_at: string
+          external_id: string
+          id: string
+          name: string
+          provider: Database["public"]["Enums"]["social_provider"]
+          status: string
+          status_detail: string | null
+          system_id: string
+          token_expires_at: string | null
+          updated_at: string
+          username: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          connected_by?: string | null
+          created_at?: string
+          external_id: string
+          id?: string
+          name: string
+          provider: Database["public"]["Enums"]["social_provider"]
+          status?: string
+          status_detail?: string | null
+          system_id: string
+          token_expires_at?: string | null
+          updated_at?: string
+          username?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          connected_by?: string | null
+          created_at?: string
+          external_id?: string
+          id?: string
+          name?: string
+          provider?: Database["public"]["Enums"]["social_provider"]
+          status?: string
+          status_detail?: string | null
+          system_id?: string
+          token_expires_at?: string | null
+          updated_at?: string
+          username?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_accounts_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       system_heartbeats: {
-        Row: { created_at: string; id: number; source: string }
-        Insert: { created_at?: string; id?: never; source?: string }
-        Update: { created_at?: string; id?: never; source?: string }
+        Row: {
+          created_at: string
+          id: number
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: never
+          source?: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          source?: string
+        }
         Relationships: []
       }
       system_members: {
@@ -934,6 +1305,7 @@ export type Database = {
           system_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           role?: Database["public"]["Enums"]["system_role"]
@@ -947,18 +1319,26 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
-          { foreignKeyName: "system_members_system_id_fkey"; columns: ["system_id"]; isOneToOne: false; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "system_members_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       system_settings: {
         Row: {
-          lead_menu: Json
-          csat_enabled: boolean
-          csat_message: string
           away_enabled: boolean
           away_message: string
           closing_enabled: boolean
           closing_message: string
+          csat_enabled: boolean
+          csat_message: string
+          lead_menu: NonNullable<Json>
+          oncall_enabled: boolean
+          oncall_last_id: string | null
           opt_out_message: string
           retention_days: number
           system_id: string
@@ -967,14 +1347,17 @@ export type Database = {
           welcome_enabled: boolean
           welcome_message: string
         }
+        ComputedFields: never
         Insert: {
-          lead_menu?: Json
-          csat_enabled?: boolean
-          csat_message?: string
           away_enabled?: boolean
           away_message?: string
           closing_enabled?: boolean
           closing_message?: string
+          csat_enabled?: boolean
+          csat_message?: string
+          lead_menu?: NonNullable<Json>
+          oncall_enabled?: boolean
+          oncall_last_id?: string | null
           opt_out_message?: string
           retention_days?: number
           system_id: string
@@ -984,13 +1367,15 @@ export type Database = {
           welcome_message?: string
         }
         Update: {
-          lead_menu?: Json
-          csat_enabled?: boolean
-          csat_message?: string
           away_enabled?: boolean
           away_message?: string
           closing_enabled?: boolean
           closing_message?: string
+          csat_enabled?: boolean
+          csat_message?: string
+          lead_menu?: NonNullable<Json>
+          oncall_enabled?: boolean
+          oncall_last_id?: string | null
           opt_out_message?: string
           retention_days?: number
           system_id?: string
@@ -1000,7 +1385,20 @@ export type Database = {
           welcome_message?: string
         }
         Relationships: [
-          { foreignKeyName: "system_settings_system_id_fkey"; columns: ["system_id"]; isOneToOne: true; referencedRelation: "systems"; referencedColumns: ["id"] },
+          {
+            foreignKeyName: "system_settings_oncall_last_id_fkey"
+            columns: ["oncall_last_id"]
+            isOneToOne: false
+            referencedRelation: "oncall_analysts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "system_settings_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: true
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
         ]
       }
       systems: {
@@ -1017,6 +1415,7 @@ export type Database = {
           timezone: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           color?: string
           created_at?: string
@@ -1061,24 +1460,76 @@ export type Database = {
         Returns: undefined
       }
       next_protocol: { Args: { p_system: string }; Returns: string }
+      oncall_next: {
+        Args: { p_system: string }
+        Returns: {
+          active: boolean
+          created_at: string
+          id: string
+          name: string
+          phone: string
+          position: number
+          system_id: string
+          user_id: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "oncall_analysts"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       panel_context: { Args: { p_active?: string | null }; Returns: Json }
     }
     Enums: {
-      social_provider: "instagram" | "facebook" | "tiktok"
-      post_status: "draft" | "scheduled" | "publishing" | "published" | "partial" | "failed" | "canceled"
-      post_target_status: "pending" | "publishing" | "published" | "failed"
-      campaign_status: "draft" | "scheduled" | "running" | "paused" | "completed" | "canceled"
-      recipient_status: "pending" | "sent" | "failed" | "skipped"
+      campaign_status:
+        | "draft"
+        | "scheduled"
+        | "running"
+        | "paused"
+        | "completed"
+        | "canceled"
       channel_status: "disconnected" | "connecting" | "connected" | "error"
       channel_type: "whatsapp" | "instagram" | "facebook" | "tiktok"
       consent_status: "unknown" | "opt_in" | "opt_out"
       conversation_status: "bot" | "queued" | "open" | "pending" | "resolved"
       data_request_status: "open" | "in_progress" | "done" | "rejected"
-      data_request_type: "access" | "correction" | "deletion" | "portability" | "revocation"
+      data_request_type:
+        | "access"
+        | "correction"
+        | "deletion"
+        | "portability"
+        | "revocation"
       message_direction: "in" | "out"
-      message_status: "queued" | "sent" | "delivered" | "read" | "failed" | "received"
-      message_type: "text" | "image" | "audio" | "video" | "document" | "sticker" | "location" | "contact" | "other"
+      message_status:
+        | "queued"
+        | "sent"
+        | "delivered"
+        | "read"
+        | "failed"
+        | "received"
+      message_type:
+        | "text"
+        | "image"
+        | "audio"
+        | "video"
+        | "document"
+        | "sticker"
+        | "location"
+        | "contact"
+        | "other"
+      post_status:
+        | "draft"
+        | "scheduled"
+        | "publishing"
+        | "published"
+        | "partial"
+        | "failed"
+        | "canceled"
+      post_target_status: "pending" | "publishing" | "published" | "failed"
+      recipient_status: "pending" | "sent" | "failed" | "skipped"
       sender_type: "contact" | "agent" | "bot" | "system"
+      social_provider: "instagram" | "facebook" | "tiktok"
       system_role: "admin" | "supervisor" | "agent"
     }
     CompositeTypes: {
@@ -1087,9 +1538,180 @@ export type Database = {
   }
 }
 
-type PublicSchema = Database["public"]
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
 
-export type Tables<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Row"]
-export type TablesInsert<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Insert"]
-export type TablesUpdate<T extends keyof PublicSchema["Tables"]> = PublicSchema["Tables"][T]["Update"]
-export type Enums<T extends keyof PublicSchema["Enums"]> = PublicSchema["Enums"][T]
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      campaign_status: [
+        "draft",
+        "scheduled",
+        "running",
+        "paused",
+        "completed",
+        "canceled",
+      ],
+      channel_status: ["disconnected", "connecting", "connected", "error"],
+      channel_type: ["whatsapp", "instagram", "facebook", "tiktok"],
+      consent_status: ["unknown", "opt_in", "opt_out"],
+      conversation_status: ["bot", "queued", "open", "pending", "resolved"],
+      data_request_status: ["open", "in_progress", "done", "rejected"],
+      data_request_type: [
+        "access",
+        "correction",
+        "deletion",
+        "portability",
+        "revocation",
+      ],
+      message_direction: ["in", "out"],
+      message_status: [
+        "queued",
+        "sent",
+        "delivered",
+        "read",
+        "failed",
+        "received",
+      ],
+      message_type: [
+        "text",
+        "image",
+        "audio",
+        "video",
+        "document",
+        "sticker",
+        "location",
+        "contact",
+        "other",
+      ],
+      post_status: [
+        "draft",
+        "scheduled",
+        "publishing",
+        "published",
+        "partial",
+        "failed",
+        "canceled",
+      ],
+      post_target_status: ["pending", "publishing", "published", "failed"],
+      recipient_status: ["pending", "sent", "failed", "skipped"],
+      sender_type: ["contact", "agent", "bot", "system"],
+      social_provider: ["instagram", "facebook", "tiktok"],
+      system_role: ["admin", "supervisor", "agent"],
+    },
+  },
+} as const

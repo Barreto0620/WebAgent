@@ -7,3 +7,4 @@ export * from "./social";
 export * from "./leads";
 export * from "./lead-menu";
 export * from "./campaign-schedule";
+export * from "./oncall";

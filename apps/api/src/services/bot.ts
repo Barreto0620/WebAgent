@@ -5,6 +5,8 @@ import type { InboundMessage } from "../evolution/parse";
 import { queueText } from "./outbound";
 import type { SystemContext } from "./automations";
 import { onLeadNoInterest } from "./campaigns";
+import { notifyOnCall } from "./oncall";
+import type { OnCallReason } from "@webagent/shared";
 
 export interface BotState {
   menu: string;
@@ -47,11 +49,19 @@ async function recordFunnel(systemId: string, contactId: string, label: string, 
     .eq("id", data.id);
 }
 
-async function handoff(systemId: string, conversationId: string, contactId: string, text: string) {
-  await queueText({ systemId, conversationId, body: text, senderType: "bot" });
+interface HandoffInfo {
+  reason: OnCallReason;
+  option?: string | null;
+  lastMessage?: string | null;
+}
+
+/** Passa o lead para humano: responde, tira do robô, marca como quente e avisa o analista de plantão. */
+async function handoff(ctx: SystemContext, conversationId: string, contactId: string, text: string, info: HandoffInfo, log: FastifyBaseLogger) {
+  await queueText({ systemId: ctx.id, conversationId, body: text, senderType: "bot" });
   await db.from("conversations").update({ status: "queued", bot_state: null }).eq("id", conversationId);
   const { data: c } = await db.from("contacts").select("tags").eq("id", contactId).single();
   if (c && !c.tags.includes("lead-quente")) await db.from("contacts").update({ tags: [...c.tags, "lead-quente"] }).eq("id", contactId);
+  await notifyOnCall({ systemId: ctx.id, systemName: ctx.name, conversationId, ...info }, log);
 }
 
 /**
@@ -69,25 +79,27 @@ export async function handleBotReply(
   const state = conversation.bot_state as BotState | null;
   const menu = state ? cfg?.menus?.[state.menu] : undefined;
   if (!cfg?.enabled || !state || !menu) {
-    // Menu desligado ou removido: a conversa vai para a fila humana
+    // Menu desligado ou removido: a conversa vai para a fila humana e o plantão é avisado
     await db.from("conversations").update({ status: "queued", bot_state: null }).eq("id", conversation.id);
+    await notifyOnCall({ systemId: ctx.id, systemName: ctx.name, conversationId: conversation.id, reason: "menu_off", lastMessage: msg.body }, log);
     return false;
   }
   const vars = botVars(ctx.name, contact.name ?? contact.push_name);
 
   // Áudio, imagem etc.: melhor um humano responder
   if (msg.type !== "text") {
-    await handoff(ctx.id, conversation.id, contact.id, renderTemplate(cfg.fallback_handoff, vars));
     await recordFunnel(ctx.id, contact.id, "Enviou mídia", "quente");
+    await handoff(ctx, conversation.id, contact.id, renderTemplate(cfg.fallback_handoff, vars), { reason: "media", lastMessage: msg.body }, log);
     return true;
   }
 
   const idx = matchOption(menu, msg.body, vars);
   if (idx < 0) {
     const fallbacks = (state.fallbacks ?? 0) + 1;
-    if (fallbacks > (cfg.max_fallbacks ?? 2)) {
-      await handoff(ctx.id, conversation.id, contact.id, renderTemplate(cfg.fallback_handoff, vars));
+    if (fallbacks > (cfg.max_fallbacks ?? 0)) {
+      // Fora do menu: vai direto para o analista de plantão (max_fallbacks = 0, padrão)
       await recordFunnel(ctx.id, contact.id, "Resposta livre", "quente");
+      await handoff(ctx, conversation.id, contact.id, renderTemplate(cfg.fallback_handoff, vars), { reason: "unrecognized", lastMessage: msg.body }, log);
     } else {
       await queueText({ systemId: ctx.id, conversationId: conversation.id, body: withMenu(renderTemplate(cfg.fallback, vars), cfg, state.menu, vars), senderType: "bot" });
       await db.from("conversations").update({ bot_state: { ...state, fallbacks } }).eq("id", conversation.id);
@@ -103,7 +115,7 @@ export async function handleBotReply(
 
   switch (option.action) {
     case "handoff":
-      await handoff(ctx.id, conversation.id, contact.id, text || renderTemplate(cfg.fallback_handoff, vars));
+      await handoff(ctx, conversation.id, contact.id, text || renderTemplate(cfg.fallback_handoff, vars), { reason: "option", option: label, lastMessage: msg.body }, log);
       return true;
 
     case "optout": {

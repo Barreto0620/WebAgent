@@ -3,18 +3,17 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ShieldAlert, Users } from "lucide-react";
-import { renderTemplate } from "@webagent/shared";
+import { SAFE_MIN_INTERVAL_S, SPEED_PRESETS, describeInterval, renderTemplate } from "@webagent/shared";
 import { audienceCount, createCampaign } from "@/app/actions/campaigns";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-const SPEEDS = [
-  { id: "safe", label: "Segura", desc: "45 a 120 s entre envios", min: 45, max: 120 },
-  { id: "normal", label: "Normal", desc: "20 a 60 s entre envios", min: 20, max: 60 },
-  { id: "fast", label: "Rápida", desc: "10 a 30 s · mais risco de bloqueio", min: 10, max: 30 },
-] as const;
+const SPEEDS = SPEED_PRESETS.map((s) => ({
+  ...s,
+  desc: `${describeInterval(s.min, s.max)} entre envios${s.min < SAFE_MIN_INTERVAL_S ? " · mais risco de bloqueio" : " · recomendada"}`,
+}));
 
 const FOOTER = "\n\nPara não receber mais mensagens, responda SAIR.";
 
@@ -24,8 +23,8 @@ export function CampaignForm({ tags, optInTotal, systemName }: { tags: { tag: st
   const [message, setMessage] = useState("Olá, {{primeiro_nome}}! ");
   const [selected, setSelected] = useState<string[]>([]);
   const [count, setCount] = useState<number | null>(optInTotal);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]["id"]>("normal");
-  const [dailyLimit, setDailyLimit] = useState(200);
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]["id"]>("safe");
+  const [dailyLimit, setDailyLimit] = useState(60);
   const [windowStart, setWindowStart] = useState("09:00");
   const [windowEnd, setWindowEnd] = useState("20:00");
   const [when, setWhen] = useState<"now" | "later">("now");
@@ -124,7 +123,7 @@ export function CampaignForm({ tags, optInTotal, systemName }: { tags: { tag: st
               {SPEEDS.map((s) => (
                 <button key={s.id} type="button" role="radio" aria-checked={speed === s.id} onClick={() => setSpeed(s.id)} className={cn("rounded-xl border p-3 text-left", speed === s.id ? "border-primary bg-primary/8" : "border-line hover:border-primary/40")}>
                   <span className="block text-sm font-semibold">{s.label}</span>
-                  <span className={cn("block text-xs", s.id === "fast" ? "text-gold" : "text-muted")}>{s.desc}</span>
+                  <span className={cn("block text-xs", s.min < SAFE_MIN_INTERVAL_S ? "text-gold" : "text-muted")}>{s.desc}</span>
                 </button>
               ))}
             </div>

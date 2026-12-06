@@ -4,7 +4,10 @@ import { createRedis } from "./lib/redis";
 export const connection = createRedis();
 
 export interface OutboundJob {
-  messageId: string;
+  /** Mensagem de conversa (tabela messages) */
+  messageId?: string;
+  /** Aviso ao analista de plantão (tabela oncall_alerts) */
+  alertId?: string;
   /** Tempo de "digitando…" antes de enviar (campanhas). */
   typingMs?: number;
 }
@@ -18,6 +21,11 @@ export const outboundQueue = new Queue<OutboundJob>("outbound", {
     removeOnFail: { age: 7 * 86_400 },
   },
 });
+
+/** Aviso de plantão: mesma fila (1 envio por vez), sem furar o intervalo de proteção do número. */
+export async function enqueueAlert(alertId: string) {
+  await outboundQueue.add("alert", { alertId }, { jobId: `alert-${alertId}` });
+}
 
 export const maintenanceQueue = new Queue("maintenance", {
   connection,
