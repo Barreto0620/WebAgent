@@ -18,11 +18,12 @@ export async function createChannel(systemId: string, name: string) {
   return r;
 }
 
-export async function connectChannel(channelId: string, phone?: string) {
+/** fresh = true: começa uma sessão nova (clique em "Gerar"); false: só renova o QR exibido. */
+export async function connectChannel(channelId: string, phone?: string, fresh = true) {
   return wrap(() =>
-    apiFetch<{ qrBase64: string | null; pairingCode: string | null }>(`/channels/${channelId}/connect`, {
+    apiFetch<{ qrBase64: string | null; pairingCode: string | null; connected?: boolean }>(`/channels/${channelId}/connect`, {
       method: "POST",
-      body: phone ? { phone } : {},
+      body: phone ? { phone, fresh } : { fresh },
     }),
   );
 }

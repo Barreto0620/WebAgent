@@ -105,19 +105,34 @@ function ChannelCard({ channel }: { channel: Channel }) {
     }, 3000);
   }, [channel.id, router, stopTimers]);
 
+  function markConnected() {
+    stopTimers();
+    setStatus("connected");
+    setMode(null);
+    setQr(null);
+    setCode(null);
+    toast.success("WhatsApp conectado!");
+    router.refresh();
+  }
+
   async function requestQr() {
     setBusy(true);
+    setQr(null);
+    stopTimers();
     const r = await connectChannel(channel.id);
     setBusy(false);
     if (!r.ok) return toast.error(r.error);
-    if (!r.data.qrBase64) return toast.error("A Evolution não devolveu o QR Code. Tente de novo.");
+    if (r.data.connected) return markConnected();
+    if (!r.data.qrBase64) return toast.error("O WhatsApp não devolveu o QR Code. Clique em “Gerar QR Code” de novo.");
     setQr(r.data.qrBase64);
     setStatus("connecting");
     startPolling();
     // O QR do WhatsApp expira em ~40 s: renova automaticamente
     if (refresh.current) clearInterval(refresh.current);
     refresh.current = setInterval(async () => {
-      const again = await connectChannel(channel.id);
+      // Só lê o QR atual: não reinicia a sessão (não derruba uma leitura em andamento)
+      const again = await connectChannel(channel.id, undefined, false);
+      if (again.ok && again.data.connected) return markConnected();
       if (again.ok && again.data.qrBase64) setQr(again.data.qrBase64);
     }, 40_000);
   }
@@ -125,10 +140,13 @@ function ChannelCard({ channel }: { channel: Channel }) {
   async function requestCode() {
     if (phone.replace(/\D/g, "").length < 10) return toast.error("Informe o número com DDD.");
     setBusy(true);
+    setCode(null);
+    stopTimers();
     const r = await connectChannel(channel.id, phone);
     setBusy(false);
     if (!r.ok) return toast.error(r.error);
-    if (!r.data.pairingCode) return toast.error("Não foi possível gerar o código. Use o QR Code.");
+    if (r.data.connected) return markConnected();
+    if (!r.data.pairingCode) return toast.error("O WhatsApp não devolveu o código. Aguarde 1 minuto e clique em “Gerar código” de novo.");
     setCode(r.data.pairingCode);
     setStatus("connecting");
     startPolling();

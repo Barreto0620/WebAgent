@@ -75,7 +75,7 @@ services:
 
   # Segunda Evolution, exclusiva do WebAgent (a do Bookweb continua intacta)
   webagent-evolution:
-    image: evoapicloud/evolution-api:v2.3.7
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: webagent_evolution
     restart: unless-stopped
     depends_on:
@@ -111,11 +111,15 @@ services:
       DATABASE_SAVE_DATA_CHATS: "false"
       DATABASE_SAVE_DATA_LABELS: "false"
       DATABASE_SAVE_DATA_HISTORIC: "false"
-      CACHE_REDIS_ENABLED: "true"
+      # Cache local em vez de Redis: recomendado pela comunidade da Evolution para o QR /
+      # código de pareamento não travar em "connecting" (issue #2437)
+      CACHE_REDIS_ENABLED: "false"
       CACHE_REDIS_URI: redis://webagent-redis:6379/1
       CACHE_REDIS_PREFIX_KEY: webagent_evolution
       CACHE_REDIS_SAVE_INSTANCES: "false"
-      CACHE_LOCAL_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+      # VPS com IPv6 instável (relatado na Hostinger): conexão ao WhatsApp por IPv4 primeiro
+      NODE_OPTIONS: --dns-result-order=ipv4first
       AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
       AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
     networks: [webagent]
