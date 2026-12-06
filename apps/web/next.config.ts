@@ -11,6 +11,19 @@ const rootDir = fileURLToPath(new URL("../../", import.meta.url));
 const rootEnv = `${rootDir}.env`;
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
+// Em desenvolvimento, falha logo com uma mensagem clara em vez de quebrar em cada página.
+// (No build do Docker as variáveis chegam por ARG/ENV e NODE_ENV é "production".)
+if (process.env.NODE_ENV !== "production") {
+  const missing = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"].filter((k) => !process.env[k]);
+  if (missing.length) {
+    throw new Error(
+      `Faltam variáveis de ambiente: ${missing.join(", ")}.\n` +
+        `Crie o arquivo ${rootEnv} a partir do .env.example (no Windows: Copy-Item .env.example .env) ` +
+        `e reinicie o pnpm dev. Atenção: o nome deve ser exatamente ".env", sem ".txt" no final.`,
+    );
+  }
+}
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
