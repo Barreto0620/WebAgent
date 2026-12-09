@@ -20,9 +20,11 @@ const schema = z.object({
   hashtags: z.array(z.string().max(100)).max(60),
   media: z.array(mediaSchema).max(10, "No máximo 10 arquivos."),
   accountIds: z.array(z.uuid()).max(20),
+  /** Data planejada no calendário (rascunho). null limpa; ausente mantém. */
+  plannedAt: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
-/** Cria ou atualiza o rascunho e as contas de destino. */
+/** Cria ou atualiza o rascunho e as contas de destino. Não exige rede conectada: o conteúdo fica salvo no calendário. */
 export async function saveDraft(input: unknown): Promise<Result> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
@@ -34,7 +36,7 @@ export async function saveDraft(input: unknown): Promise<Result> {
 
   const { data: existing } = await supabase.from("posts").select("id, status").eq("id", d.id).maybeSingle();
   if (existing && existing.status !== "draft") return { ok: false, error: "Só rascunhos podem ser editados." };
-  const row = { caption: d.caption, hashtags: d.hashtags, media: d.media };
+  const row = { caption: d.caption, hashtags: d.hashtags, media: d.media, ...(d.plannedAt !== undefined ? { scheduled_at: d.plannedAt } : {}) };
   const { error } = existing
     ? await supabase.from("posts").update(row).eq("id", d.id)
     : await supabase.from("posts").insert({ ...row, id: d.id, system_id: active.id, created_by: user.id, status: "draft" });

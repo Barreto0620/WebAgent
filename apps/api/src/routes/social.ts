@@ -115,8 +115,8 @@ export async function socialRoutes(app: FastifyInstance) {
     if (!loaded) throw notFound("Publicação não encontrada.");
     await requireSystemRole(user.id, loaded.post.system_id, "supervisor");
     if (loaded.post.status !== "scheduled") throw badRequest("Só publicações agendadas podem ser canceladas.");
-    // Volta para rascunho: dá para editar e agendar de novo
-    await db.from("posts").update({ status: "draft", scheduled_at: null }).eq("id", loaded.post.id);
+    // Volta para rascunho mantendo a data: continua no calendário e dá para editar e agendar de novo
+    await db.from("posts").update({ status: "draft" }).eq("id", loaded.post.id);
     return { ok: true };
   });
 

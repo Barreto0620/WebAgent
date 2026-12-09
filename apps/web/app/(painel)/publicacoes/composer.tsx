@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRight, Camera, CheckCircle2, Globe, ImagePlus, Loader2, Music2, Trash2, TriangleAlert, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ArrowRight, CalendarDays, Camera, CheckCircle2, Download, Globe, ImagePlus, Info, Loader2, Music2, Trash2, TriangleAlert, X } from "lucide-react";
 import { buildCaption, NETWORK_RULES, normalizeHashtag, validateForNetwork, type PostMedia, type SocialProvider } from "@webagent/shared";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { saveDraft, schedulePost } from "@/app/actions/posts";
@@ -10,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { ContentDownloads, downloadOne } from "./content-downloads";
+import { downloadBaseName, localInputToIso } from "./shared";
 
 export interface ComposerAccount {
   id: string;
@@ -28,15 +31,21 @@ interface LocalMedia extends PostMedia {
   preview?: string;
 }
 
+const longDate = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", timeZone: "UTC" });
+
 export function Composer({
   systemId,
   postId,
+  timezone,
   initial,
   accounts,
 }: {
   systemId: string;
   postId: string;
-  initial: { caption: string; hashtags: string[]; media: PostMedia[]; accountIds: string[] };
+  /** Fuso do sistema: a data planejada é lida e gravada nele. */
+  timezone: string;
+  /** plannedAt: valor de datetime-local (AAAA-MM-DDTHH:mm) no fuso do sistema, ou "". */
+  initial: { caption: string; hashtags: string[]; media: PostMedia[]; accountIds: string[]; plannedAt: string };
   accounts: ComposerAccount[];
 }) {
   const supabase = getBrowserClient();
@@ -48,7 +57,7 @@ export function Composer({
   const [uploading, setUploading] = useState(0);
   const [selected, setSelected] = useState<string[]>(initial.accountIds);
   const [when, setWhen] = useState<"now" | "later">("later");
-  const [scheduledAt, setScheduledAt] = useState("");
+  const [scheduledAt, setScheduledAt] = useState(initial.plannedAt);
   const [drag, setDrag] = useState(false);
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -57,6 +66,10 @@ export function Composer({
   const errors = useMemo(() => providers.flatMap((p) => validateForNetwork(p, caption, hashtags, media)), [providers, caption, hashtags, media]);
   const full = buildCaption(caption, hashtags);
   const tightest = providers.length ? Math.min(...providers.map((p) => NETWORK_RULES[p].captionMax)) : 2200;
+  const plannedIso = scheduledAt ? localInputToIso(scheduledAt, timezone) : null;
+  const inPast = Boolean(plannedIso && Date.parse(plannedIso) < Date.now() - 60_000);
+  const activeAccounts = accounts.filter((a) => a.status === "active");
+  const base = downloadBaseName(scheduledAt, caption);
 
   function addTags(raw: string) {
     const parts = raw.split(/[\s,]+/).map(normalizeHashtag).filter(Boolean);
@@ -108,7 +121,7 @@ export function Composer({
   }
 
   function payload() {
-    return { id: postId, caption, hashtags, media: media.map(({ preview: _p, ...rest }) => rest), accountIds: selected };
+    return { id: postId, caption, hashtags, media: media.map(({ preview: _p, ...rest }) => rest), accountIds: selected, plannedAt: plannedIso };
   }
 
   function save(thenSchedule: boolean) {
@@ -116,11 +129,14 @@ export function Composer({
       const r = await saveDraft(payload());
       if (!r.ok) return void toast.error(r.error);
       if (!thenSchedule) {
-        toast.success("Rascunho salvo.");
-        router.push(`/publicacoes/${postId}`);
+        toast.success(scheduledAt ? "Conteúdo salvo no calendário." : "Rascunho salvo.", {
+          description: scheduledAt ? longDate.format(new Date(`${scheduledAt.slice(0, 10)}T12:00:00Z`)) : "Defina uma data para ele aparecer no calendário.",
+        });
+        router.push(scheduledAt ? `/publicacoes?m=${scheduledAt.slice(0, 7)}` : `/publicacoes/${postId}`);
+        router.refresh();
         return;
       }
-      const at = when === "later" ? new Date(scheduledAt).toISOString() : null;
+      const at = when === "later" ? plannedIso : null;
       const s = await schedulePost(postId, at);
       if (!s.ok) {
         toast.error(s.error);
@@ -132,13 +148,18 @@ export function Composer({
     });
   }
 
-  const canSchedule = selected.length > 0 && errors.length === 0 && uploading === 0 && (when === "now" || Boolean(scheduledAt));
+  const canSchedule = selected.length > 0 && errors.length === 0 && uploading === 0 && (when === "now" || (Boolean(plannedIso) && !inPast));
+  const isEmpty = !caption.trim() && hashtags.length === 0 && media.length === 0;
 
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
       <div className="flex flex-col gap-4">
         <Card>
-          <CardHeader title="Mídia" description="Até 10 fotos ou vídeos, 50 MB cada. A ordem aqui é a ordem do carrossel." />
+          <CardHeader
+            title="Mídia"
+            description="Até 10 fotos ou vídeos, 50 MB cada. A ordem aqui é a ordem do carrossel."
+            action={<ContentDownloads media={media} caption={full} base={base} />}
+          />
           <div className="p-5">
             <div
               onDragOver={(e) => {
@@ -175,9 +196,18 @@ export function Composer({
                       <button onClick={() => move(i, -1)} disabled={i === 0} className="grid size-7 place-items-center rounded text-white disabled:opacity-30" aria-label="Mover para a esquerda">
                         <ArrowLeft className="size-4" />
                       </button>
-                      <button onClick={() => void removeMedia(m.path)} className="grid size-7 place-items-center rounded text-white hover:text-danger" aria-label="Remover arquivo">
-                        <Trash2 className="size-4" />
-                      </button>
+                      <span className="flex">
+                        <button
+                          onClick={() => downloadOne(m.path, base, i).catch((e: Error) => toast.error(e.message))}
+                          className="grid size-7 place-items-center rounded text-white hover:text-primary"
+                          aria-label="Baixar arquivo"
+                        >
+                          <Download className="size-4" />
+                        </button>
+                        <button onClick={() => void removeMedia(m.path)} className="grid size-7 place-items-center rounded text-white hover:text-danger" aria-label="Remover arquivo">
+                          <Trash2 className="size-4" />
+                        </button>
+                      </span>
                       <button onClick={() => move(i, 1)} disabled={i === media.length - 1} className="grid size-7 place-items-center rounded text-white disabled:opacity-30" aria-label="Mover para a direita">
                         <ArrowRight className="size-4" />
                       </button>
@@ -227,7 +257,18 @@ export function Composer({
         <Card>
           <CardHeader title="Onde publicar" />
           <ul className="divide-y divide-line">
-            {accounts.length === 0 && <li className="px-5 py-6 text-center text-sm text-muted">Conecte redes em Canais.</li>}
+            {accounts.length === 0 && (
+              <li className="flex flex-col items-center gap-1 px-5 py-6 text-center text-sm text-muted">
+                <span>Nenhuma rede conectada — tudo bem.</span>
+                <span className="text-xs">
+                  O conteúdo fica salvo no calendário para baixar quando quiser. Para publicar automático, conecte em{" "}
+                  <Link href="/canais" className="font-semibold text-primary underline">
+                    Canais
+                  </Link>
+                  .
+                </span>
+              </li>
+            )}
             {accounts.map((a) => {
               const Icon = ICON[a.provider];
               const on = selected.includes(a.id);
@@ -266,23 +307,53 @@ export function Composer({
           )}
         </Card>
 
-        <Card className="p-5">
-          <div className="flex flex-col gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="radio" name="when" checked={when === "later"} onChange={() => setWhen("later")} className="accent-[var(--primary)]" /> Agendar para
+        <Card>
+          <CardHeader title="Data no calendário" description="Defina o dia e a hora. Sem rede selecionada, o conteúdo fica salvo para baixar e postar depois." />
+          <div className="flex flex-col gap-3 p-5 text-sm">
+            <label className="flex flex-col gap-1.5">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+                <CalendarDays className="size-3.5" /> Dia e hora
+              </span>
+              <Input type="datetime-local" aria-label="Data e hora da publicação" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
             </label>
-            {when === "later" && <Input type="datetime-local" aria-label="Data e hora da publicação" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />}
-            <label className="flex items-center gap-2">
-              <input type="radio" name="when" checked={when === "now"} onChange={() => setWhen("now")} className="accent-[var(--primary)]" /> Publicar agora
-            </label>
-          </div>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" loading={pending} disabled={uploading > 0} onClick={() => save(false)}>
-              Salvar rascunho
-            </Button>
-            <Button loading={pending} disabled={!canSchedule} onClick={() => save(true)}>
-              {when === "now" ? "Publicar agora" : "Agendar"}
-            </Button>
+            {scheduledAt && (
+              <p className="flex items-center justify-between gap-2 text-xs text-muted">
+                <span className="capitalize">{longDate.format(new Date(`${scheduledAt.slice(0, 10)}T12:00:00Z`))}</span>
+                <button type="button" className="font-semibold hover:text-fg" onClick={() => setScheduledAt("")}>
+                  Limpar data
+                </button>
+              </p>
+            )}
+
+            {selected.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-2/50 p-3">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="when" checked={when === "later"} onChange={() => setWhen("later")} className="accent-[var(--primary)]" /> Agendar na data acima
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="when" checked={when === "now"} onChange={() => setWhen("now")} className="accent-[var(--primary)]" /> Publicar agora
+                </label>
+                {when === "later" && !scheduledAt && <p className="text-xs text-gold">Escolha o dia e a hora para agendar.</p>}
+                {when === "later" && inPast && <p className="text-xs text-gold">Essa data já passou. Escolha outra para agendar — ou só salve no calendário.</p>}
+              </div>
+            )}
+
+            {selected.length === 0 && activeAccounts.length > 0 && (
+              <p className="flex gap-2 text-xs text-muted">
+                <Info className="mt-0.5 size-3.5 shrink-0" /> Marque uma rede em “Onde publicar” para agendar a postagem automática.
+              </p>
+            )}
+
+            <div className="mt-1 flex flex-wrap justify-end gap-2">
+              <Button variant={selected.length ? "secondary" : "primary"} loading={pending} disabled={uploading > 0 || (isEmpty && !scheduledAt)} onClick={() => save(false)}>
+                {scheduledAt ? "Salvar no calendário" : "Salvar rascunho"}
+              </Button>
+              {selected.length > 0 && (
+                <Button loading={pending} disabled={!canSchedule} onClick={() => save(true)}>
+                  {when === "now" ? "Publicar agora" : "Agendar"}
+                </Button>
+              )}
+            </div>
           </div>
         </Card>
 

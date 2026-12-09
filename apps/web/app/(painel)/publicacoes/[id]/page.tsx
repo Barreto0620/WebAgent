@@ -8,7 +8,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Composer } from "../composer";
-import { POST_STATUS, type PostStatus } from "../shared";
+import { ContentDownloads } from "../content-downloads";
+import { downloadBaseName, isoToLocalInput, POST_STATUS, type PostStatus } from "../shared";
 import { PostActions, PostAutoRefresh, PostMediaGrid } from "./post-actions";
 
 export const metadata: Metadata = { title: "Publicação" };
@@ -31,18 +32,26 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
 
   const st = POST_STATUS[post.status as PostStatus];
   const media = (post.media as unknown as PostMedia[]) ?? [];
+  const plannedAt = isoToLocalInput(post.scheduled_at ?? post.published_at, active.timezone);
+  const back = plannedAt ? `/publicacoes?m=${plannedAt.slice(0, 7)}` : "/publicacoes";
 
   if (post.status === "draft" && manage) {
     return (
       <div className="flex flex-col gap-6">
-        <Link href="/publicacoes" className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
+        <Link href={back} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
           <ArrowLeft className="size-4" /> Publicações
         </Link>
-        <PageHeader eyebrow={active.name} title="Editar rascunho" action={<PostActions id={post.id} status={post.status} />} />
+        <PageHeader
+          eyebrow={active.name}
+          title="Editar rascunho"
+          description={post.scheduled_at ? `No calendário em ${dt.format(new Date(post.scheduled_at))}` : "Sem data: aparece só em “Rascunhos e pendências”."}
+          action={<PostActions id={post.id} status={post.status} />}
+        />
         <Composer
           systemId={active.id}
           postId={post.id}
-          initial={{ caption: post.caption, hashtags: post.hashtags, media, accountIds: (targets ?? []).map((t) => t.account_id) }}
+          timezone={active.timezone}
+          initial={{ caption: post.caption, hashtags: post.hashtags, media, accountIds: (targets ?? []).map((t) => t.account_id), plannedAt }}
           accounts={accounts ?? []}
         />
       </div>
@@ -52,7 +61,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
   return (
     <div className="flex flex-col gap-6">
       {post.status === "publishing" && <PostAutoRefresh />}
-      <Link href="/publicacoes" className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <Link href={back} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
         <ArrowLeft className="size-4" /> Publicações
       </Link>
       <PageHeader
@@ -63,7 +72,15 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
       />
       <div className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card>
-          <CardHeader title="Conteúdo" action={<Badge tone={st.tone}>{st.label}</Badge>} />
+          <CardHeader
+            title="Conteúdo"
+            action={
+              <span className="flex flex-wrap items-center gap-2">
+                <ContentDownloads media={media} caption={buildCaption(post.caption, post.hashtags)} base={downloadBaseName(plannedAt, post.caption)} compact />
+                <Badge tone={st.tone}>{st.label}</Badge>
+              </span>
+            }
+          />
           <div className="flex flex-col gap-4 p-5">
             <PostMediaGrid media={media} />
             <p className="text-sm whitespace-pre-wrap">{buildCaption(post.caption, post.hashtags) || <span className="text-muted">Sem legenda</span>}</p>
@@ -72,6 +89,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
         <Card className="overflow-hidden">
           <CardHeader title="Por rede" />
           <ul className="divide-y divide-line">
+            {(targets ?? []).length === 0 && <li className="px-5 py-6 text-center text-sm text-muted">Nenhuma rede vinculada.</li>}
             {(targets ?? []).map((t) => {
               const acc = t.social_accounts as unknown as { name: string; provider: keyof typeof LABEL };
               const tone = t.status === "published" ? "success" : t.status === "failed" ? "danger" : t.status === "publishing" ? "warning" : "neutral";

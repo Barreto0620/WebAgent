@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { zonedParts } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,6 +15,9 @@ export const metadata: Metadata = { title: "Publicações" };
 const monthFmt = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const timeFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const dayFmt = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" });
+const shortFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" });
+const cellLabel = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
+const LEGEND: PostStatus[] = ["draft", "scheduled", "published", "failed"];
 
 export default async function PublicacoesPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const { supabase, active, role } = await getSession();
@@ -34,7 +37,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
 
   const [{ data: monthPosts }, { data: drafts }, { data: accounts }] = await Promise.all([
     supabase.from("posts").select("id, caption, status, scheduled_at, published_at, post_targets(social_accounts(provider))").eq("system_id", active.id).or(`and(scheduled_at.gte.${from},scheduled_at.lt.${to}),and(published_at.gte.${from},published_at.lt.${to})`).limit(500),
-    supabase.from("posts").select("id, caption, status, updated_at").eq("system_id", active.id).in("status", ["draft", "failed", "partial"]).order("updated_at", { ascending: false }).limit(20),
+    supabase.from("posts").select("id, caption, status, scheduled_at, updated_at").eq("system_id", active.id).in("status", ["draft", "failed", "partial"]).order("updated_at", { ascending: false }).limit(20),
     supabase.from("social_accounts").select("id").eq("system_id", active.id),
   ]);
 
@@ -58,7 +61,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
       <PageHeader
         eyebrow={active.name}
         title="Publicações"
-        description="Foto, vídeo, legenda e hashtags no Instagram, Facebook e TikTok, de uma vez só."
+        description={manage ? "Planeje no calendário, guarde fotos, vídeos e legendas, e publique no Instagram, Facebook e TikTok quando quiser. Clique em um dia para criar." : "Calendário de conteúdo do Instagram, Facebook e TikTok."}
         action={
           manage ? (
             <Link href="/publicacoes/nova" className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover">
@@ -69,8 +72,15 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
       />
 
       {(accounts ?? []).length === 0 && (
-        <p className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-gold">
-          Nenhuma rede social conectada neste sistema. Conecte em <Link href="/canais" className="font-semibold underline">Canais</Link> antes de agendar.
+        <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-2/60 px-4 py-3 text-sm text-muted">
+          <CalendarDays className="mt-0.5 size-4 shrink-0 text-primary" />
+          <span>
+            Nenhuma rede conectada: você já pode criar, salvar e baixar seus conteúdos pelo calendário. Para a postagem sair sozinha, conecte em{" "}
+            <Link href="/canais" className="font-semibold text-fg underline">
+              Canais
+            </Link>
+            .
+          </span>
         </p>
       )}
 
@@ -92,24 +102,49 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
               {cells.map((d, i) => {
                 const key = d ? `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}` : `x${i}`;
                 const items = d ? (byDay.get(key) ?? []) : [];
+                const isPast = Boolean(d) && key < today;
                 return (
-                  <div key={key} className={cn("min-h-24 border-r border-b border-line p-1.5", !d && "bg-surface-2/40", (i + 1) % 7 === 0 && "border-r-0")}>
+                  <div
+                    key={key}
+                    className={cn(
+                      "group relative min-h-24 border-r border-b border-line p-1.5",
+                      !d && "bg-surface-2/40",
+                      d && manage && "transition-colors hover:bg-surface-2/60",
+                      isPast && "bg-surface-2/20",
+                      (i + 1) % 7 === 0 && "border-r-0",
+                    )}
+                  >
                     {d && (
                       <>
-                        <span className={cn("mb-1 inline-grid size-6 place-items-center rounded-full text-[11px] tabular", key === today ? "bg-primary font-bold text-on-primary" : "text-muted")}>{d}</span>
-                        <ul className="flex flex-col gap-1">
+                        {manage && (
+                          <Link
+                            href={`/publicacoes/nova?data=${key}`}
+                            className="absolute inset-0 z-0 rounded-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                            aria-label={`Nova publicação em ${cellLabel.format(new Date(`${key}T12:00:00Z`))}`}
+                            title="Adicionar conteúdo neste dia"
+                          />
+                        )}
+                        <div className="pointer-events-none relative z-10 mb-1 flex items-center justify-between">
+                          <span className={cn("inline-grid size-6 place-items-center rounded-full text-[11px] tabular", key === today ? "bg-primary font-bold text-on-primary" : isPast ? "text-muted/60" : "text-muted")}>{d}</span>
+                          {manage && (
+                            <span className="grid size-5 place-items-center rounded-md bg-primary text-on-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" aria-hidden>
+                              <Plus className="size-3.5" />
+                            </span>
+                          )}
+                        </div>
+                        <ul className="relative z-10 flex flex-col gap-1">
                           {items.slice(0, 3).map((p) => {
                             const st = POST_STATUS[p.status as PostStatus];
                             return (
                               <li key={p.id}>
-                                <Link href={`/publicacoes/${p.id}`} className="flex items-center gap-1 truncate rounded bg-surface-2 px-1.5 py-0.5 text-[11px] hover:bg-surface-3" title={p.caption}>
+                                <Link href={`/publicacoes/${p.id}`} className="flex items-center gap-1 truncate rounded bg-surface-2 px-1.5 py-0.5 text-[11px] hover:bg-surface-3" title={`${st.label} · ${p.caption || "Sem legenda"}`}>
                                   <span className={cn("size-1.5 shrink-0 rounded-full", st.dot)} />
                                   <span className="truncate">{p.scheduled_at ? timeFmt.format(new Date(p.scheduled_at)) : ""} {p.caption || "Sem legenda"}</span>
                                 </Link>
                               </li>
                             );
                           })}
-                          {items.length > 3 && <li className="px-1 text-[10px] text-muted">+{items.length - 3}</li>}
+                          {items.length > 3 && <li className="pointer-events-none px-1 text-[10px] text-muted">+{items.length - 3}</li>}
                         </ul>
                       </>
                     )}
@@ -117,6 +152,14 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
                 );
               })}
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 text-[11px] text-muted">
+            {LEGEND.map((k) => (
+              <span key={k} className="inline-flex items-center gap-1.5">
+                <span className={cn("size-1.5 rounded-full", POST_STATUS[k].dot)} /> {POST_STATUS[k].label}
+              </span>
+            ))}
+            {manage && <span className="ml-auto hidden sm:inline">Clique em um dia para adicionar conteúdo</span>}
           </div>
         </Card>
 
@@ -142,7 +185,10 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
               {(drafts ?? []).map((p) => (
                 <li key={p.id}>
                   <Link href={`/publicacoes/${p.id}`} className="flex items-center gap-2 px-5 py-2.5 hover:bg-surface-2">
-                    <span className="min-w-0 flex-1 truncate text-sm">{p.caption || "Sem legenda"}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm">{p.caption || "Sem legenda"}</span>
+                      <span className="text-[11px] text-muted">{p.scheduled_at ? `Para ${shortFmt.format(new Date(p.scheduled_at))} · ${timeFmt.format(new Date(p.scheduled_at))}` : "Sem data"}</span>
+                    </span>
                     <Badge tone={POST_STATUS[p.status as PostStatus].tone}>{POST_STATUS[p.status as PostStatus].label}</Badge>
                   </Link>
                 </li>
