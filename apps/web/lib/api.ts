@@ -8,6 +8,8 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("Sessão expirada. Entre novamente.");
+  // IDs chegam do navegador e vão para a URL: bloqueia "../", "//" e caracteres estranhos
+  if (!/^\/[A-Za-z0-9_\-/]*(\?[A-Za-z0-9_\-=&.%]*)?$/.test(path) || path.includes("//")) throw new Error("Requisição inválida.");
 
   let res: Response;
   try {
