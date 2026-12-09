@@ -3,11 +3,11 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { GripVertical, Loader2, Plus } from "lucide-react";
-import { movePost } from "@/app/actions/posts";
+import { Copy, Loader2, MoveRight, Plus } from "lucide-react";
+import { duplicatePost, movePost } from "@/app/actions/posts";
 import { cn } from "@/lib/utils";
 import { POST_STATUS, type PostStatus } from "./shared";
-import { MoveSheet, type MoveTarget } from "./move-sheet";
+import { canMove, MoveSheet, type MoveTarget, type SheetMode } from "./move-sheet";
 
 export interface CalendarPost {
   id: string;
@@ -16,8 +16,6 @@ export interface CalendarPost {
   scheduled_at: string | null;
 }
 
-/** Só rascunho e agendada mudam de dia; publicada/falha registram o que já aconteceu. */
-const MOVABLE: PostStatus[] = ["draft", "scheduled"];
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MIME = "application/x-webagent-post";
 
@@ -43,10 +41,12 @@ export function CalendarGrid({
   const router = useRouter();
   const [byDay, setByDay] = useState(initial);
   const [dragging, setDragging] = useState<{ id: string; from: string; status: PostStatus } | null>(null);
+  /** Alt/Option durante o arrasto (ou item que não pode mudar de dia) = duplicar */
+  const [copying, setCopying] = useState(false);
   const [over, setOver] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<MoveTarget | null>(null);
+  const [sheet, setSheet] = useState<(MoveTarget & { mode?: SheetMode }) | null>(null);
   const [, start] = useTransition();
 
   // Servidor mandou dados novos (refresh/troca de mês): descarta o estado otimista
@@ -58,10 +58,37 @@ export function CalendarGrid({
   const cells: (number | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   while (cells.length % 7) cells.push(null);
 
-  /** Agendadas não voltam para dias passados (o horário exato o servidor confere). */
-  function canDrop(key: string) {
-    if (!dragging || key === dragging.from) return false;
+  /** Mover: agendadas não voltam para dias passados (o horário exato o servidor confere). Duplicar: qualquer dia. */
+  function canDrop(key: string, copy: boolean) {
+    if (!dragging) return false;
+    if (copy) return true;
+    if (key === dragging.from) return false;
     return dragging.status === "draft" || key >= today;
+  }
+
+  function duplicate(id: string, from: string, to: string) {
+    const post = byDay[from]?.find((p) => p.id === id);
+    if (!post) return;
+    const tmp: CalendarPost = { ...post, id: `tmp-${crypto.randomUUID()}`, status: "draft" };
+    setByDay((m) => ({ ...m, [to]: [...(m[to] ?? []), tmp] }));
+    start(async () => {
+      const r = await duplicatePost(id, to);
+      if (!r.ok) {
+        setByDay((m) => ({ ...m, [to]: (m[to] ?? []).filter((p) => p.id !== tmp.id) }));
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Cópia criada como rascunho.", {
+        description: `Em ${cellLabel.format(new Date(`${to}T12:00:00Z`))}.`,
+        action: { label: "Abrir", onClick: () => router.push(`/publicacoes/${r.id}`) },
+      });
+      router.refresh();
+    });
+  }
+
+  function confirmSheet(target: MoveTarget, to: string, mode: SheetMode) {
+    if (mode === "duplicate") duplicate(target.id, target.from, to);
+    else move(target.id, target.from, to);
   }
 
   function move(id: string, from: string, to: string) {
@@ -97,16 +124,19 @@ export function CalendarGrid({
           const key = d ? `${year}-${pad(month)}-${pad(d)}` : `x${i}`;
           const items = d ? (byDay[key] ?? []) : [];
           const isPast = Boolean(d) && key < today;
-          const droppable = Boolean(d) && canDrop(key);
+          const droppable = Boolean(d) && canDrop(key, copying);
           const blocked = Boolean(d && dragging && key !== dragging.from && !droppable);
           const visible = expanded === key ? items : items.slice(0, 3);
           return (
             <div
               key={key}
               onDragOver={(e) => {
-                if (!droppable) return;
+                if (!dragging || !d) return;
+                const copy = e.altKey || !canMove(dragging.status);
+                if (copy !== copying) setCopying(copy);
+                if (!canDrop(key, copy)) return;
                 e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
+                e.dataTransfer.dropEffect = copy ? "copy" : "move";
                 if (over !== key) setOver(key);
               }}
               onDragLeave={(e) => {
@@ -116,15 +146,20 @@ export function CalendarGrid({
                 e.preventDefault();
                 setOver(null);
                 const id = e.dataTransfer.getData(MIME);
-                if (dragging && id === dragging.id && droppable) move(id, dragging.from, key);
+                const copy = Boolean(dragging) && (e.altKey || !canMove(dragging!.status));
+                if (dragging && id === dragging.id && canDrop(key, copy)) {
+                  if (copy) duplicate(id, dragging.from, key);
+                  else move(id, dragging.from, key);
+                }
                 setDragging(null);
+                setCopying(false);
               }}
               className={cn(
                 "group relative min-h-24 border-r border-b border-line p-1.5 transition-colors",
                 !d && "bg-surface-2/40",
                 isPast && "bg-surface-2/20",
                 d && manage && !dragging && "hover:bg-surface-2/60",
-                over === key && "bg-primary/10 ring-2 ring-primary ring-inset",
+                over === key && (copying ? "bg-sky-500/10 ring-2 ring-sky-500 ring-inset" : "bg-primary/10 ring-2 ring-primary ring-inset"),
                 blocked && "opacity-50",
                 (i + 1) % 7 === 0 && "border-r-0",
               )}
@@ -149,6 +184,11 @@ export function CalendarGrid({
                     >
                       {d}
                     </span>
+                    {over === key && dragging && (
+                      <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold", copying ? "bg-sky-500 text-white" : "bg-primary text-on-primary")}>
+                        {copying ? <Copy className="size-3" /> : <MoveRight className="size-3" />} {copying ? "Duplicar" : "Mover"}
+                      </span>
+                    )}
                     {manage && !dragging && (
                       <span className="grid size-5 place-items-center rounded-md bg-primary text-on-primary opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100" aria-hidden>
                         <Plus className="size-3.5" />
@@ -158,21 +198,32 @@ export function CalendarGrid({
                   <ul className="relative z-10 flex flex-col gap-1">
                     {visible.map((p) => {
                       const st = POST_STATUS[p.status];
-                      const movable = manage && MOVABLE.includes(p.status) && movingId !== p.id;
+                      const temp = p.id.startsWith("tmp-");
+                      const busy = temp || movingId === p.id;
+                      const draggable = manage && !busy;
+                      const movable = draggable && canMove(p.status);
+                      if (temp)
+                        return (
+                          <li key={p.id} className="flex items-center gap-1 truncate rounded border border-dashed border-sky-500/60 bg-sky-500/10 px-1.5 py-0.5 text-[11px]" aria-busy>
+                            <Loader2 className="size-2.5 shrink-0 animate-spin text-sky-500" />
+                            <span className="truncate">Copiando… {p.caption || "Sem legenda"}</span>
+                          </li>
+                        );
                       return (
-                        <li key={p.id}>
+                        <li key={p.id} className="group/item relative">
                           <Link
                             href={`/publicacoes/${p.id}`}
-                            draggable={movable}
+                            draggable={draggable}
                             onDragStart={(e) => {
-                              if (!movable) return e.preventDefault();
+                              if (!draggable) return e.preventDefault();
                               e.dataTransfer.setData(MIME, p.id);
-                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.effectAllowed = movable ? "copyMove" : "copy";
+                              setCopying(e.altKey || !movable);
                               setDragging({ id: p.id, from: key, status: p.status });
                             }}
                             onClick={(e) => {
-                              // Toque (celular/tablet): arrastar não é confiável, abre "Mover para…"
-                              if (movable && window.matchMedia("(pointer: coarse)").matches) {
+                              // Toque (celular/tablet): arrastar não é confiável, abre "Mover ou duplicar"
+                              if (draggable && window.matchMedia("(pointer: coarse)").matches) {
                                 e.preventDefault();
                                 setSheet({ id: p.id, caption: p.caption, status: p.status, from: key });
                               }
@@ -180,15 +231,17 @@ export function CalendarGrid({
                             onDragEnd={() => {
                               setDragging(null);
                               setOver(null);
+                              setCopying(false);
                             }}
                             className={cn(
-                              "group/item flex items-center gap-1 truncate rounded bg-surface-2 px-1.5 py-0.5 text-[11px] hover:bg-surface-3",
-                              movable && "cursor-grab active:cursor-grabbing",
-                              dragging?.id === p.id && "opacity-40",
+                              "flex items-center gap-1 truncate rounded bg-surface-2 px-1.5 py-0.5 text-[11px] hover:bg-surface-3",
+                              draggable && "pointer-fine:group-hover/item:pr-6",
+                              draggable && "cursor-grab active:cursor-grabbing",
+                              dragging?.id === p.id && !copying && "opacity-40",
                             )}
-                            title={`${st.label} · ${p.caption || "Sem legenda"}${movable ? " — arraste para outro dia" : ""}`}
+                            title={`${st.label} · ${p.caption || "Sem legenda"}${draggable ? (movable ? " — arraste para mover (solte segurando Alt para duplicar)" : " — arraste para duplicar") : ""}`}
                           >
-                            {movingId === p.id ? (
+                            {busy ? (
                               <Loader2 className="size-2.5 shrink-0 animate-spin text-primary" />
                             ) : (
                               <span className={cn("size-1.5 shrink-0 rounded-full", st.dot)} />
@@ -196,8 +249,18 @@ export function CalendarGrid({
                             <span className="min-w-0 flex-1 truncate">
                               {p.scheduled_at ? timeFmt.format(new Date(p.scheduled_at)) : ""} {p.caption || "Sem legenda"}
                             </span>
-                            {movable && <GripVertical className="hidden size-3 shrink-0 text-muted group-hover/item:block" aria-hidden />}
                           </Link>
+                          {draggable && (
+                            <button
+                              type="button"
+                              onClick={() => setSheet({ id: p.id, caption: p.caption, status: p.status, from: key, mode: "duplicate" })}
+                              className="absolute top-1/2 right-0.5 hidden size-5 -translate-y-1/2 place-items-center rounded text-muted hover:bg-surface hover:text-fg focus-visible:grid pointer-fine:group-hover/item:grid"
+                              aria-label={`Duplicar “${p.caption || "Sem legenda"}” para outro dia`}
+                              title="Duplicar para outro dia"
+                            >
+                              <Copy className="size-3" />
+                            </button>
+                          )}
                         </li>
                       );
                     })}
@@ -227,9 +290,10 @@ export function CalendarGrid({
             const at = byDay[sheet.from]?.find((p) => p.id === sheet.id)?.scheduled_at;
             return at ? timeFmt.format(new Date(at)) : undefined;
           })()}
+          initialMode={sheet.mode}
           onClose={() => setSheet(null)}
-          onConfirm={(to) => {
-            move(sheet.id, sheet.from, to);
+          onConfirm={(to, mode) => {
+            confirmSheet(sheet, to, mode);
             setSheet(null);
           }}
         />

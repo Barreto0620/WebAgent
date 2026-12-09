@@ -2,12 +2,12 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarDays, RotateCcw, Trash2, X } from "lucide-react";
+import { CalendarDays, Copy, RotateCcw, Trash2, X } from "lucide-react";
 import type { PostMedia } from "@webagent/shared";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { cancelPost, deletePost, movePost, retryPost } from "@/app/actions/posts";
+import { cancelPost, deletePost, duplicatePost, movePost, retryPost } from "@/app/actions/posts";
 import { Button } from "@/components/ui/button";
-import { MoveSheet } from "../move-sheet";
+import { MoveSheet, type SheetMode } from "../move-sheet";
 import type { PostStatus } from "../shared";
 
 export function PostActions({
@@ -17,13 +17,13 @@ export function PostActions({
 }: {
   id: string;
   status: string;
-  /** Habilita "Mover para…" (publicação agendada): dia atual, hoje e horário mantido */
+  /** Habilita "Mover para…" (agendada) e "Duplicar" (qualquer status): dia atual, hoje e horário mantido */
   move?: { caption: string; day: string; today: string; time: string };
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
-  const [moving, setMoving] = useState(false);
+  const [sheet, setSheet] = useState<SheetMode | null>(null);
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>, msg: string, after?: () => void) {
     start(async () => {
@@ -49,22 +49,47 @@ export function PostActions({
   return (
     <span className="flex flex-wrap gap-2">
       {move && status === "scheduled" && (
-        <Button size="sm" variant="secondary" disabled={pending} onClick={() => setMoving(true)}>
+        <Button size="sm" variant="secondary" disabled={pending} onClick={() => setSheet("move")}>
           <CalendarDays className="size-4" /> Mover para…
         </Button>
       )}
-      {moving && move && (
+      {move && (
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => setSheet("duplicate")}
+          title={status === "draft" ? "Duplica a versão salva deste rascunho" : "Cria uma cópia em rascunho em outro dia"}
+        >
+          <Copy className="size-4" /> Duplicar
+        </Button>
+      )}
+      {sheet && move && (
         <MoveSheet
           target={{ id, caption: move.caption, status: status as PostStatus, from: move.day }}
           today={move.today}
           time={move.time}
           pending={pending}
           showOpenLink={false}
-          onClose={() => setMoving(false)}
-          onConfirm={(day) => run(() => movePost(id, day), "Publicação remarcada.", () => {
-            setMoving(false);
-            router.refresh();
-          })}
+          initialMode={sheet}
+          onClose={() => setSheet(null)}
+          onConfirm={(day, mode) =>
+            start(async () => {
+              if (mode === "move") {
+                const r = await movePost(id, day);
+                if (!r.ok) return void toast.error(r.error);
+                toast.success(status === "scheduled" ? "Publicação remarcada." : "Conteúdo movido.");
+                setSheet(null);
+                router.refresh();
+                return;
+              }
+              const r = await duplicatePost(id, day);
+              if (!r.ok) return void toast.error(r.error);
+              toast.success("Cópia criada como rascunho.", { description: "Abrindo a cópia para você editar." });
+              setSheet(null);
+              router.push(`/publicacoes/${r.id}`);
+            })
+          }
         />
       )}
       {status === "scheduled" && (

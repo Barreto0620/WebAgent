@@ -34,6 +34,8 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
   const media = (post.media as unknown as PostMedia[]) ?? [];
   const plannedAt = isoToLocalInput(post.scheduled_at ?? post.published_at, active.timezone);
   const back = plannedAt ? `/publicacoes?m=${plannedAt.slice(0, 7)}` : "/publicacoes";
+  const today = zonedParts(new Date(), active.timezone).isoDate;
+  const moveInfo = manage ? { caption: post.caption, day: plannedAt.slice(0, 10) || today, today, time: plannedAt.slice(11, 16) || "09:00" } : undefined;
 
   if (post.status === "draft" && manage) {
     return (
@@ -45,7 +47,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           eyebrow={active.name}
           title="Editar rascunho"
           description={post.scheduled_at ? `No calendário em ${dt.format(new Date(post.scheduled_at))}` : "Sem data: aparece só em “Rascunhos e pendências”."}
-          action={<PostActions id={post.id} status={post.status} />}
+          action={<PostActions id={post.id} status={post.status} move={moveInfo} />}
         />
         <Composer
           systemId={active.id}
@@ -73,11 +75,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
             <PostActions
               id={post.id}
               status={post.status}
-              move={
-                post.status === "scheduled" && plannedAt
-                  ? { caption: post.caption, day: plannedAt.slice(0, 10), today: zonedParts(new Date(), active.timezone).isoDate, time: plannedAt.slice(11, 16) }
-                  : undefined
-              }
+              move={moveInfo}
             />
           ) : undefined
         }

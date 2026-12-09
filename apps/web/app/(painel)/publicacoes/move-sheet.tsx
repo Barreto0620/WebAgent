@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, ExternalLink, X } from "lucide-react";
+import { CalendarDays, Copy, ExternalLink, MoveRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,8 +25,13 @@ export interface MoveTarget {
   from: string;
 }
 
+export type SheetMode = "move" | "duplicate";
+
+/** Rascunho e agendada mudam de dia; qualquer uma pode ser duplicada. */
+export const canMove = (status: PostStatus) => status === "draft" || status === "scheduled";
+
 /**
- * Folha "Mover para…": alternativa ao arrastar para toque (celular/tablet) e teclado.
+ * Folha "Mover ou duplicar": alternativa ao arrastar para toque (celular/tablet) e teclado.
  * Abaixo de sm aparece como bottom sheet; acima, como diálogo central.
  */
 export function MoveSheet({
@@ -35,6 +40,7 @@ export function MoveSheet({
   time,
   pending,
   showOpenLink = true,
+  initialMode,
   onClose,
   onConfirm,
 }: {
@@ -45,14 +51,18 @@ export function MoveSheet({
   time?: string;
   pending?: boolean;
   showOpenLink?: boolean;
+  initialMode?: SheetMode;
   onClose: () => void;
-  onConfirm: (day: string) => void;
+  onConfirm: (day: string, mode: SheetMode) => void;
 }) {
   const titleId = useId();
-  const [day, setDay] = useState(target.from);
-  // Agendada só vai para hoje ou depois; o horário exato o servidor confere
-  const min = target.status === "scheduled" ? today : undefined;
+  const movable = canMove(target.status);
+  const [mode, setMode] = useState<SheetMode>(movable ? (initialMode ?? "move") : "duplicate");
+  const [day, setDay] = useState(mode === "duplicate" ? addDays(target.from, 7) : target.from);
+  // Agendada só vai para hoje ou depois (o horário exato o servidor confere). Cópia vira rascunho: qualquer dia.
+  const min = mode === "move" && target.status === "scheduled" ? today : undefined;
   const invalid = !/^\d{4}-\d{2}-\d{2}$/.test(day) || (min ? day < min : false);
+  const same = mode === "move" && day === target.from;
   const st = POST_STATUS[target.status];
 
   useEffect(() => {
@@ -86,7 +96,7 @@ export function MoveSheet({
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="flex items-center gap-2 font-bold">
-              <CalendarDays className="size-4 text-primary" /> Mover para…
+              <CalendarDays className="size-4 text-primary" /> {movable ? "Mover ou duplicar" : "Duplicar para…"}
             </h2>
             <p className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-muted">
               <span className={cn("size-1.5 shrink-0 rounded-full", st.dot)} />
@@ -99,6 +109,34 @@ export function MoveSheet({
             <X className="size-4" />
           </button>
         </div>
+
+        {movable && (
+          <div role="radiogroup" aria-label="O que fazer" className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-surface-2 p-1">
+            {(
+              [
+                { k: "move", label: "Mover", icon: MoveRight },
+                { k: "duplicate", label: "Duplicar", icon: Copy },
+              ] as const
+            ).map(({ k, label, icon: Icon }) => (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={mode === k}
+                onClick={() => setMode(k)}
+                className={cn(
+                  "inline-flex h-9 items-center justify-center gap-1.5 rounded-md text-[13px] font-semibold transition-colors",
+                  mode === k ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
+                )}
+              >
+                <Icon className="size-4" /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <p className="mb-3 text-xs text-muted">
+          {mode === "move" ? "A publicação sai deste dia e vai para o novo, no mesmo horário." : "Cria uma cópia em rascunho (mídia, legenda, hashtags e redes) no dia escolhido. A original não muda."}
+        </p>
 
         <div className="flex flex-wrap gap-2">
           {quick.map((q) => (
@@ -129,7 +167,8 @@ export function MoveSheet({
                 const t = longDate.format(new Date(`${day}T12:00:00Z`));
                 return t.charAt(0).toUpperCase() + t.slice(1);
               })()}
-              {time && ` · mantém ${time}`}
+              {time && ` · ${time}`}
+              {same && " · é o dia atual"}
             </>
           )}
         </p>
@@ -143,8 +182,8 @@ export function MoveSheet({
           <Button variant="ghost" onClick={onClose} className="justify-center max-sm:hidden">
             Cancelar
           </Button>
-          <Button loading={pending} disabled={invalid || day === target.from} onClick={() => onConfirm(day)} className="h-11 justify-center sm:h-10">
-            Mover
+          <Button loading={pending} disabled={invalid || same} onClick={() => onConfirm(day, mode)} className="h-11 justify-center sm:h-10">
+            {mode === "move" ? "Mover" : "Duplicar"}
           </Button>
         </div>
       </Card>

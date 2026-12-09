@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api";
@@ -92,6 +93,53 @@ export async function movePost(id: string, day: string): Promise<Result> {
     return call(`/posts/${id}/reschedule`, { scheduledAt: at });
   }
   return { ok: false, error: "Publicadas ou com falha não mudam de dia." };
+}
+
+/**
+ * Duplica a publicação para outro dia como rascunho novo (mesmo horário).
+ * Copia os arquivos de mídia: cada publicação é dona dos seus arquivos,
+ * então excluir uma nunca quebra a outra. Nunca agenda sozinho.
+ */
+export async function duplicatePost(id: string, day: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (!z.uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, error: "Dados inválidos." };
+  const { active, role, user } = await getSession();
+  if (!active || !canManage(role, "supervisor")) return { ok: false, error: "Sem permissão." };
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("posts").select("id, caption, hashtags, media, scheduled_at, published_at").eq("id", id).eq("system_id", active.id).maybeSingle();
+  if (!post) return { ok: false, error: "Publicação não encontrada." };
+
+  const time = isoToLocalInput(post.scheduled_at ?? post.published_at, active.timezone).slice(11, 16) || "09:00";
+  const at = localInputToIso(`${day}T${time}`, active.timezone);
+  if (!at) return { ok: false, error: "Data inválida." };
+
+  const newId = randomUUID();
+  const source = ((post.media as { path: string; mime: string; kind: "image" | "video"; size: number }[] | null) ?? []);
+  const media: typeof source = [];
+  for (const m of source) {
+    const name = m.path.split("/").pop() ?? `${randomUUID()}.bin`;
+    const path = `${active.id}/${newId}/${name}`;
+    const { error } = await supabase.storage.from("social").copy(m.path, path);
+    if (error) {
+      if (media.length) await supabase.storage.from("social").remove(media.map((x) => x.path));
+      return { ok: false, error: "Não foi possível copiar os arquivos de mídia." };
+    }
+    media.push({ ...m, path });
+  }
+
+  const { error } = await supabase
+    .from("posts")
+    .insert({ id: newId, system_id: active.id, created_by: user.id, status: "draft", caption: post.caption, hashtags: post.hashtags, media, scheduled_at: at });
+  if (error) {
+    if (media.length) await supabase.storage.from("social").remove(media.map((x) => x.path));
+    return { ok: false, error: "Não foi possível duplicar a publicação." };
+  }
+  // Mesmas redes de destino (só as ainda conectadas); falha aqui não invalida a cópia
+  const { data: targets } = await supabase.from("post_targets").select("account_id, social_accounts!inner(status)").eq("post_id", id);
+  const accounts = (targets ?? []).filter((t) => (t.social_accounts as unknown as { status: string }).status === "active").map((t) => t.account_id);
+  if (accounts.length) await supabase.from("post_targets").insert(accounts.map((account_id) => ({ post_id: newId, system_id: active.id, account_id })));
+
+  revalidatePath("/publicacoes");
+  return { ok: true, id: newId };
 }
 
 export async function cancelPost(id: string) {

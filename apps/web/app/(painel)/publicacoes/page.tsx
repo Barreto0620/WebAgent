@@ -97,7 +97,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
                 <span className={cn("size-1.5 rounded-full", POST_STATUS[k].dot)} /> {POST_STATUS[k].label}
               </span>
             ))}
-            {manage && <span className="ml-auto hidden sm:inline">Clique em um dia para criar · arraste um rascunho ou agendada para mudar de dia</span>}
+            {manage && <span className="ml-auto hidden sm:inline">Clique no dia para criar · arraste para mover · ícone de cópia para duplicar</span>}
           </div>
         </Card>
 
