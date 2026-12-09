@@ -7,6 +7,7 @@ import { GripVertical, Loader2, Plus } from "lucide-react";
 import { movePost } from "@/app/actions/posts";
 import { cn } from "@/lib/utils";
 import { POST_STATUS, type PostStatus } from "./shared";
+import { MoveSheet, type MoveTarget } from "./move-sheet";
 
 export interface CalendarPost {
   id: string;
@@ -45,6 +46,7 @@ export function CalendarGrid({
   const [over, setOver] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<MoveTarget | null>(null);
   const [, start] = useTransition();
 
   // Servidor mandou dados novos (refresh/troca de mês): descarta o estado otimista
@@ -168,6 +170,13 @@ export function CalendarGrid({
                               e.dataTransfer.effectAllowed = "move";
                               setDragging({ id: p.id, from: key, status: p.status });
                             }}
+                            onClick={(e) => {
+                              // Toque (celular/tablet): arrastar não é confiável, abre "Mover para…"
+                              if (movable && window.matchMedia("(pointer: coarse)").matches) {
+                                e.preventDefault();
+                                setSheet({ id: p.id, caption: p.caption, status: p.status, from: key });
+                              }
+                            }}
                             onDragEnd={() => {
                               setDragging(null);
                               setOver(null);
@@ -210,6 +219,21 @@ export function CalendarGrid({
           );
         })}
       </div>
+      {sheet && (
+        <MoveSheet
+          target={sheet}
+          today={today}
+          time={(() => {
+            const at = byDay[sheet.from]?.find((p) => p.id === sheet.id)?.scheduled_at;
+            return at ? timeFmt.format(new Date(at)) : undefined;
+          })()}
+          onClose={() => setSheet(null)}
+          onConfirm={(to) => {
+            move(sheet.id, sheet.from, to);
+            setSheet(null);
+          }}
+        />
+      )}
     </div>
   );
 }

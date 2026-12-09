@@ -2,16 +2,28 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { RotateCcw, Trash2, X } from "lucide-react";
+import { CalendarDays, RotateCcw, Trash2, X } from "lucide-react";
 import type { PostMedia } from "@webagent/shared";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { cancelPost, deletePost, retryPost } from "@/app/actions/posts";
+import { cancelPost, deletePost, movePost, retryPost } from "@/app/actions/posts";
 import { Button } from "@/components/ui/button";
+import { MoveSheet } from "../move-sheet";
+import type { PostStatus } from "../shared";
 
-export function PostActions({ id, status }: { id: string; status: string }) {
+export function PostActions({
+  id,
+  status,
+  move,
+}: {
+  id: string;
+  status: string;
+  /** Habilita "Mover para…" (publicação agendada): dia atual, hoje e horário mantido */
+  move?: { caption: string; day: string; today: string; time: string };
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [confirm, setConfirm] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>, msg: string, after?: () => void) {
     start(async () => {
@@ -36,6 +48,25 @@ export function PostActions({ id, status }: { id: string; status: string }) {
 
   return (
     <span className="flex flex-wrap gap-2">
+      {move && status === "scheduled" && (
+        <Button size="sm" variant="secondary" disabled={pending} onClick={() => setMoving(true)}>
+          <CalendarDays className="size-4" /> Mover para…
+        </Button>
+      )}
+      {moving && move && (
+        <MoveSheet
+          target={{ id, caption: move.caption, status: status as PostStatus, from: move.day }}
+          today={move.today}
+          time={move.time}
+          pending={pending}
+          showOpenLink={false}
+          onClose={() => setMoving(false)}
+          onConfirm={(day) => run(() => movePost(id, day), "Publicação remarcada.", () => {
+            setMoving(false);
+            router.refresh();
+          })}
+        />
+      )}
       {status === "scheduled" && (
         <Button size="sm" variant="secondary" loading={pending} onClick={() => run(() => cancelPost(id), "Agendamento cancelado. Voltou para rascunho.")}>
           <X className="size-4" /> Cancelar agendamento

@@ -318,7 +318,7 @@ export function Composer({
             </label>
             {scheduledAt && (
               <p className="flex items-center justify-between gap-2 text-xs text-muted">
-                <span className="capitalize">{longDate.format(new Date(`${scheduledAt.slice(0, 10)}T12:00:00Z`))}</span>
+                <span className="inline-block first-letter:uppercase">{longDate.format(new Date(`${scheduledAt.slice(0, 10)}T12:00:00Z`))}</span>
                 <button type="button" className="font-semibold hover:text-fg" onClick={() => setScheduledAt("")}>
                   Limpar data
                 </button>

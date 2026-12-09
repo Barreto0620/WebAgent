@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { buildCaption, type PostMedia } from "@webagent/shared";
+import { buildCaption, zonedParts, type PostMedia } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -68,7 +68,19 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
         eyebrow={active.name}
         title="Publicação"
         description={post.scheduled_at ? `${post.status === "scheduled" ? "Agendada para" : "Programada para"} ${dt.format(new Date(post.scheduled_at))}` : undefined}
-        action={manage ? <PostActions id={post.id} status={post.status} /> : undefined}
+        action={
+          manage ? (
+            <PostActions
+              id={post.id}
+              status={post.status}
+              move={
+                post.status === "scheduled" && plannedAt
+                  ? { caption: post.caption, day: plannedAt.slice(0, 10), today: zonedParts(new Date(), active.timezone).isoDate, time: plannedAt.slice(11, 16) }
+                  : undefined
+              }
+            />
+          ) : undefined
+        }
       />
       <div className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
         <Card>
