@@ -59,6 +59,8 @@ export async function publishPost(postId: string) {
   if (!loaded) return;
   const { post, targets } = loaded;
   if (post.status !== "scheduled" && post.status !== "publishing") return; // cancelada ou já tratada
+  // Remarcada para mais tarde: este job ficou velho, o job novo da fila publica na hora certa
+  if (post.status === "scheduled" && post.scheduled_at && Date.parse(post.scheduled_at) > Date.now() + 60_000) return;
   await db.from("posts").update({ status: "publishing", error: null }).eq("id", post.id);
 
   const media = (post.media as unknown as PostMedia[]) ?? [];

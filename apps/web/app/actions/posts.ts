@@ -4,6 +4,7 @@ import { z } from "zod";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { canManage, getSession } from "@/lib/session";
+import { isoToLocalInput, localInputToIso } from "@/app/(painel)/publicacoes/shared";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -64,6 +65,35 @@ async function call(path: string, body?: unknown): Promise<Result> {
 export async function schedulePost(id: string, scheduledAt: string | null) {
   return call(`/posts/${id}/schedule`, { scheduledAt });
 }
+/**
+ * Move a publicação para outro dia do calendário mantendo o horário.
+ * Rascunho: só muda a data. Agendada: remarca na fila (API).
+ */
+export async function movePost(id: string, day: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { ok: false, error: "Dados inválidos." };
+  const { active, role } = await getSession();
+  if (!active || !canManage(role, "supervisor")) return { ok: false, error: "Sem permissão." };
+  const supabase = await createClient();
+  const { data: post } = await supabase.from("posts").select("id, status, scheduled_at").eq("id", id).eq("system_id", active.id).maybeSingle();
+  if (!post) return { ok: false, error: "Publicação não encontrada." };
+
+  const time = isoToLocalInput(post.scheduled_at, active.timezone).slice(11, 16) || "09:00";
+  const at = localInputToIso(`${day}T${time}`, active.timezone);
+  if (!at) return { ok: false, error: "Data inválida." };
+
+  if (post.status === "draft") {
+    const { error } = await supabase.from("posts").update({ scheduled_at: at }).eq("id", id);
+    if (error) return { ok: false, error: "Não foi possível mover o rascunho." };
+    revalidatePath("/publicacoes");
+    return { ok: true };
+  }
+  if (post.status === "scheduled") {
+    if (Date.parse(at) < Date.now() + 60_000) return { ok: false, error: `Às ${time} desse dia já passou. Agendadas só vão para o futuro.` };
+    return call(`/posts/${id}/reschedule`, { scheduledAt: at });
+  }
+  return { ok: false, error: "Publicadas ou com falha não mudam de dia." };
+}
+
 export async function cancelPost(id: string) {
   return call(`/posts/${id}/cancel`);
 }

@@ -109,6 +109,23 @@ export async function socialRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  // Remarcar publicação já agendada (arrastar no calendário)
+  app.post<{ Params: { id: string } }>("/posts/:id/reschedule", async (req) => {
+    const user = await requireUser(req);
+    const { scheduledAt } = z.object({ scheduledAt: z.iso.datetime({ offset: true }) }).parse(req.body ?? {});
+    const loaded = await loadPost(req.params.id);
+    if (!loaded) throw notFound("Publicação não encontrada.");
+    await requireSystemRole(user.id, loaded.post.system_id, "supervisor");
+    if (loaded.post.status !== "scheduled") throw badRequest("Só publicações agendadas podem ser remarcadas.");
+    const when = new Date(scheduledAt);
+    if (when.getTime() < Date.now() + 60_000) throw badRequest("Escolha um horário no futuro.");
+    // Condição no status evita corrida com o worker que acabou de começar a publicar
+    const { data: moved } = await db.from("posts").update({ scheduled_at: when.toISOString() }).eq("id", loaded.post.id).eq("status", "scheduled").select("id");
+    if (!moved?.length) throw badRequest("A publicação já começou a sair. Não dá mais para remarcar.");
+    await schedulePublish(loaded.post.id, when.getTime() - Date.now());
+    return { ok: true };
+  });
+
   app.post<{ Params: { id: string } }>("/posts/:id/cancel", async (req) => {
     const user = await requireUser(req);
     const loaded = await loadPost(req.params.id);
