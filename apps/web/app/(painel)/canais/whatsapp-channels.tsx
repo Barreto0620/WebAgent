@@ -204,7 +204,7 @@ function ChannelCard({ channel }: { channel: Channel }) {
           </Button>
         </div>
       ) : (
-        <div className="grid gap-6 p-5 md:grid-cols-[1fr_280px]">
+        <div className="grid gap-6 p-5 *:min-w-0 md:grid-cols-[1fr_280px]">
           <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1" role="tablist" aria-label="Forma de conexão">
               {[

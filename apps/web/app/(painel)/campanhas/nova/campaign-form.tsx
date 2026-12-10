@@ -70,7 +70,7 @@ export function CampaignForm({ tags, optInTotal, systemName }: { tags: { tag: st
   }
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
+    <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1.4fr_1fr]">
       <div className="flex flex-col gap-4">
         <Card>
           <CardHeader title="1. Mensagem" />

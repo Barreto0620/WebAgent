@@ -60,7 +60,7 @@ export function AutomationsEditor({ initial, sample }: { initial: Settings; samp
   const preview = renderTemplate(s[focus], sample);
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[1.5fr_1fr]">
+    <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
       <div className="flex flex-col gap-4">
         {BLOCKS.map((b) => {
           const Icon = b.icon;

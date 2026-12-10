@@ -152,7 +152,7 @@ export function Composer({
   const isEmpty = !caption.trim() && hashtags.length === 0 && media.length === 0;
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
+    <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1.4fr_1fr]">
       <div className="flex flex-col gap-4">
         <Card>
           <CardHeader

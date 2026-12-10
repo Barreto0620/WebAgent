@@ -191,7 +191,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         })}
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className="grid gap-4 *:min-w-0 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader
             title="Aguardando atendente"

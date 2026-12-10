@@ -82,10 +82,10 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
         </p>
       )}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[1fr_320px]">
+      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1fr_320px]">
         <Card className="min-w-0 overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-3">
-            <h2 className="font-display text-base font-bold capitalize">{monthFmt.format(first)}</h2>
+            <h2 className="font-display text-base font-bold first-letter:uppercase">{monthFmt.format(first)}</h2>
             <div className="flex gap-1">
               <Link href={`/publicacoes?m=${prev}`} className="grid size-8 place-items-center rounded-lg hover:bg-surface-2" aria-label="Mês anterior"><ChevronLeft className="size-4" /></Link>
               <Link href="/publicacoes" className="rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-2">Hoje</Link>
@@ -103,7 +103,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
           </div>
         </Card>
 
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <Card>
             <CardHeader title="Próximas" />
             <ul className="divide-y divide-line">
@@ -111,7 +111,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
               {upcoming.map((p) => (
                 <li key={p.id}>
                   <Link href={`/publicacoes/${p.id}`} className="flex flex-col gap-0.5 px-5 py-2.5 hover:bg-surface-2">
-                    <span className="text-xs font-semibold text-primary capitalize">{dayFmt.format(new Date(p.scheduled_at!))} · {timeFmt.format(new Date(p.scheduled_at!))}</span>
+                    <span className="text-xs font-semibold text-primary first-letter:uppercase">{dayFmt.format(new Date(p.scheduled_at!))} · {timeFmt.format(new Date(p.scheduled_at!))}</span>
                     <span className="truncate text-sm">{p.caption || "Sem legenda"}</span>
                   </Link>
                 </li>

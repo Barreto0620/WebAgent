@@ -60,7 +60,7 @@ export function Sidebar({
                           <span className={cn("block truncate text-[10.5px] leading-tight", active ? "text-white/60" : "text-white/35 group-hover:text-white/50")}>{it.hint}</span>
                         </span>
                         {it.href === "/atendimento" && queued > 0 && (
-                          <span className="rounded-full bg-gold px-1.5 text-[10px] leading-4 font-bold text-black tabular">{queued}</span>
+                          <span className="rounded-full bg-gold-bright px-1.5 text-[10px] leading-4 font-bold text-black tabular">{queued}</span>
                         )}
                         {it.soon && <span className="text-[10px] text-white/30">em breve</span>}
                       </Link>

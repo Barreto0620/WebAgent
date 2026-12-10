@@ -79,8 +79,8 @@ export function TeamManager({ rows, meId, systemName }: { rows: TeamRow[]; meId:
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="border-b border-line text-left text-xs text-muted">
+          <table className="w-full text-sm sm:min-w-[640px]">
+            <thead className="hidden border-b border-line text-left text-xs text-muted sm:table-header-group">
               <tr>
                 <th className="px-5 py-3 font-medium">Pessoa</th>
                 <th className="px-3 py-3 font-medium">Papel</th>
@@ -90,8 +90,8 @@ export function TeamManager({ rows, meId, systemName }: { rows: TeamRow[]; meId:
             </thead>
             <tbody className="divide-y divide-line">
               {rows.map((r) => (
-                <tr key={r.userId}>
-                  <td className="px-5 py-3">
+                <tr key={r.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:table-row sm:p-0">
+                  <td className="block w-full sm:table-cell sm:w-auto sm:px-5 sm:py-3">
                     <span className="flex items-center gap-3">
                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-bold text-primary">{initials(r.fullName || r.email)}</span>
                       <span className="min-w-0">
@@ -104,7 +104,7 @@ export function TeamManager({ rows, meId, systemName }: { rows: TeamRow[]; meId:
                       </span>
                     </span>
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="block sm:table-cell sm:px-3 sm:py-3">
                     <select
                       aria-label={`Papel de ${r.fullName || r.email}`}
                       value={r.role}
@@ -123,14 +123,14 @@ export function TeamManager({ rows, meId, systemName }: { rows: TeamRow[]; meId:
                       ))}
                     </select>
                   </td>
-                  <td className="px-3 py-3 text-muted">{r.lastSignInAt ? timeAgo(r.lastSignInAt) : "nunca entrou"}</td>
-                  <td className="px-5 py-3 text-right">
+                  <td className="block text-xs text-muted sm:table-cell sm:px-3 sm:py-3 sm:text-sm">{r.lastSignInAt ? timeAgo(r.lastSignInAt) : "nunca entrou"}</td>
+                  <td className="ml-auto block text-right sm:table-cell sm:px-5 sm:py-3">
                     {r.userId !== meId &&
                       (confirm === r.userId ? (
                         <span className="inline-flex items-center gap-2">
                           <Button size="sm" variant="danger" loading={pending} onClick={() => start(async () => {
                             const res = await removeMember(r.userId);
-                            if (res.ok) toast.success("Acesso removido. As conversas dele voltaram para a fila.");
+                            if (res.ok) toast.success("Acesso removido. As conversas dessa pessoa voltaram para a fila.");
                             else toast.error(res.error);
                             setConfirm(null);
                           })}>Remover</Button>

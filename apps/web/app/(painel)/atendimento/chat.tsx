@@ -297,7 +297,7 @@ export function Chat({
           ) : (
             grouped.map((g) => (
               <div key={g.day} className="flex flex-col gap-1.5">
-                <p className="my-3 self-center rounded-full bg-surface px-3 py-1 text-[11px] text-muted capitalize shadow-sm">{g.day}</p>
+                <p className="my-3 self-center rounded-full bg-surface px-3 py-1 text-[11px] text-muted first-letter:uppercase shadow-sm">{g.day}</p>
                 {g.items.map((m) => (
                   <Bubble key={m.id} m={m} author={m.sender_id ? memberName(m.sender_id) : null} onRetry={() => act(() => retryMessage(m.id), "Reenviando…")} />
                 ))}

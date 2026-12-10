@@ -170,7 +170,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
         </Card>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[1fr_1.4fr]">
+      <div className="grid items-start gap-4 *:min-w-0 lg:grid-cols-[1fr_1.4fr]">
         <Card>
           <CardHeader
             title={isLeads ? "Planilha" : "Mensagem"}

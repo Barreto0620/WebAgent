@@ -80,7 +80,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           ) : undefined
         }
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className="grid items-start gap-4 *:min-w-0 lg:grid-cols-[1.2fr_1fr]">
         <Card>
           <CardHeader
             title="Conteúdo"

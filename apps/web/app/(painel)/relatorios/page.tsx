@@ -141,7 +141,29 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
 
       <Card className="overflow-hidden">
         <CardHeader title="Por atendente" />
-        <div className="overflow-x-auto">
+        {/* Celular: um cartão por atendente */}
+        <ul className="divide-y divide-line sm:hidden">
+          {agents.map((a) => (
+            <li key={a.id} className="px-4 py-3">
+              <p className="font-medium">{a.name}</p>
+              <dl className="mt-1.5 grid grid-cols-4 gap-2 text-center tabular">
+                {[
+                  ["Conversas", String(a.handled)],
+                  ["Resolvidas", String(a.resolved)],
+                  ["1ª resposta", formatDuration(a.firstResponse)],
+                  ["CSAT", a.csat === null ? "—" : a.csat.toFixed(1)],
+                ].map(([k, v]) => (
+                  <div key={k} className="rounded-lg bg-surface-2/60 px-1 py-1.5">
+                    <dt className="text-[10px] text-muted">{k}</dt>
+                    <dd className="text-sm font-semibold">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+          {agents.length === 0 && <li className="px-4 py-8 text-center text-sm text-muted">Nenhuma conversa atribuída no período.</li>}
+        </ul>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[600px] text-sm">
             <thead className="border-b border-line text-left text-xs text-muted">
               <tr>

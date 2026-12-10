@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LayoutDashboard, MessagesSquare, Users, Boxes, MoreHorizontal, ArrowRight } from "lucide-react";
+import { Menu, X, LayoutDashboard, MessagesSquare, Users, CalendarClock, MoreHorizontal, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sidebar } from "./sidebar";
 import type { SwitcherSystem } from "./system-switcher";
@@ -20,7 +20,7 @@ const MOBILE = [
   { href: "/dashboard", label: "Início", icon: LayoutDashboard },
   { href: "/atendimento", label: "Conversas", icon: MessagesSquare },
   { href: "/contatos", label: "Contatos", icon: Users },
-  { href: "/sistemas", label: "Sistemas", icon: Boxes },
+  { href: "/publicacoes", label: "Publicar", icon: CalendarClock },
 ];
 
 export function AppShell({
@@ -141,7 +141,7 @@ export function AppShell({
                   <Icon className="size-5" aria-hidden />
                   {it.label}
                   {it.href === "/atendimento" && queued > 0 && (
-                    <span className="absolute top-1 left-1/2 ml-2 rounded-full bg-gold px-1 text-[9px] leading-[14px] font-bold text-black">{queued}</span>
+                    <span className="absolute top-1 left-1/2 ml-2 rounded-full bg-gold-bright px-1 text-[9px] leading-[14px] font-bold text-black">{queued}</span>
                   )}
                 </Link>
               </li>

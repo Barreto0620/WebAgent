@@ -42,7 +42,7 @@ export function HolidaysCard({ holidays }: { holidays: { id: string; date: strin
         {holidays.length === 0 && <li className="px-5 py-6 text-center text-sm text-muted">Nenhuma data futura cadastrada.</li>}
         {holidays.map((h) => (
           <li key={h.id} className="flex items-center gap-3 px-5 py-2.5">
-            <span className="w-28 shrink-0 text-[13px] text-muted capitalize tabular">{fmt.format(new Date(`${h.date}T00:00:00Z`))}</span>
+            <span className="w-28 shrink-0 text-[13px] text-muted first-letter:uppercase tabular">{fmt.format(new Date(`${h.date}T00:00:00Z`))}</span>
             <span className="min-w-0 flex-1 truncate text-sm">{h.name}</span>
             {h.system_id === null ? (
               <Badge>Nacional</Badge>

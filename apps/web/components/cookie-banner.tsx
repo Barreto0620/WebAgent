@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Cookie } from "lucide-react";
 import { COOKIE_CONSENT_VERSION } from "@webagent/shared";
@@ -16,6 +16,24 @@ export function CookieBanner() {
   const [custom, setCustom] = useState(false);
   const [prefs, setPrefs] = useState(true);
   const [saving, setSaving] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Reserva espaço no fim da página enquanto o aviso está aberto: no celular ele
+  // cobria o botão "Entrar" e o fim das telas, que ficavam inalcançáveis.
+  useEffect(() => {
+    const el = box.current;
+    if (!open || !el) return;
+    const body = document.body;
+    const before = body.style.paddingBottom;
+    const ro = new ResizeObserver(() => {
+      body.style.paddingBottom = `${el.offsetHeight}px`;
+    });
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      body.style.paddingBottom = before;
+    };
+  }, [open]);
 
   async function save(preferences: boolean) {
     setSaving(true);
@@ -30,6 +48,7 @@ export function CookieBanner() {
   if (!open) return null;
   return (
     <div
+      ref={box}
       role="dialog"
       aria-labelledby="cookie-title"
       className="fixed inset-x-0 bottom-0 z-50 px-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6"

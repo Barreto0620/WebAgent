@@ -36,7 +36,7 @@ export default async function HorariosPage() {
         description={`Fora deste horário, quem chamar recebe automaticamente a mensagem de ausência com o protocolo. Fuso: ${active.timezone.replace("_", " ")}.`}
       />
       <HowItWorks area="/horarios" />
-      <div className="grid items-start gap-4 xl:grid-cols-[1.5fr_1fr]">
+      <div className="grid items-start gap-4 *:min-w-0 xl:grid-cols-[1.5fr_1fr]">
         <HoursEditor initial={days} />
         <HolidaysCard holidays={holidays ?? []} />
       </div>

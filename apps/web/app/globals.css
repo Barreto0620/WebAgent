@@ -23,6 +23,7 @@
   --sidebar-line: #1a211c;
   --sidebar-fg: #cfd6d1;
   --ring: rgba(43, 209, 74, 0.45);
+  --focus: #2bd14a;
   --bubble-in: #161c18;
   --bubble-out: #123a1e;
   color-scheme: dark;
@@ -36,15 +37,16 @@
   --line: #dce4de;
   --fg: #101712;
   --muted: #5c6a60;
-  --primary: #12923a;
-  --primary-hover: #0e7a30;
+  --primary: #0f7c31;
+  --primary-hover: #0d6e2c;
   --on-primary: #ffffff;
-  --gold: #b97710;
-  --danger: #d12f35;
+  --gold: #945f0d;
+  --danger: #c72c32;
   --sidebar: #0a0d0b;
   --sidebar-line: #1a211c;
   --sidebar-fg: #cfd6d1;
-  --ring: rgba(18, 146, 58, 0.35);
+  --ring: rgba(15, 124, 49, 0.35);
+  --focus: #0f7c31;
   --bubble-in: #ffffff;
   --bubble-out: #dcf5e1;
   color-scheme: light;
@@ -67,6 +69,8 @@
   --color-sidebar-line: var(--sidebar-line);
   --color-sidebar-fg: var(--sidebar-fg);
   --color-neon: #2bd14a;
+  /* Contadores com texto preto: tom fixo claro, legível nos dois temas */
+  --color-gold-bright: #e9a23b;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
@@ -92,7 +96,7 @@ h3 {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 

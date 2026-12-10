@@ -59,7 +59,31 @@ export default async function ContatosPage({ searchParams }: { searchParams: Pro
         </EmptyState>
       ) : (
         <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Celular: cartões em vez de tabela larga */}
+          <ul className="divide-y divide-line sm:hidden">
+            {(contacts ?? []).map((c) => {
+              const name = c.name ?? c.push_name ?? "Sem nome";
+              const consent = CONSENT[c.consent_status];
+              return (
+                <li key={c.id} className="flex items-center gap-3 px-4 py-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-bold text-primary">{initials(name)}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate font-medium">{name}</span>
+                      <span className="shrink-0 text-[11px] text-muted">{timeAgo(c.last_inbound_at) || "—"}</span>
+                    </span>
+                    <span className="text-xs text-muted tabular">{maskPhone(c.phone)}</span>
+                    <span className="flex flex-wrap gap-1">
+                      <Badge tone={consent.tone}>{consent.label}</Badge>
+                      {c.tags.map((t) => <Badge key={t}>{t}</Badge>)}
+                    </span>
+                  </span>
+                  <StartConversationButton contactId={c.id} name={name} optedOut={c.consent_status === "opt_out"} />
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b border-line text-left text-xs text-muted">
                 <tr>
