@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { describeHours } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { AutomationsEditor } from "./automations-editor";
 
 export const metadata: Metadata = { title: "Mensagens automáticas" };
@@ -27,6 +28,7 @@ export default async function AutomacoesPage() {
         title="Mensagens automáticas"
         description="O que o WhatsApp responde sozinho. Toda conversa nova ganha um número de protocolo, que você pode incluir nas mensagens."
       />
+      <HowItWorks area="/automacoes" />
       <AutomationsEditor
         initial={{
           welcome_enabled: settings.welcome_enabled,

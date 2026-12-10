@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { maskPhone } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { timeAgo } from "@/lib/utils";
@@ -55,6 +56,7 @@ export default async function PrivacidadeDadosPage() {
         title="Privacidade (LGPD)"
         description="Pedidos dos titulares, exportação e anonimização de dados, prazo de guarda e trilha de auditoria."
       />
+      <HowItWorks area="/privacidade-dados" />
 
       <DataRequests requests={requests ?? []} />
 
@@ -64,7 +66,7 @@ export default async function PrivacidadeDadosPage() {
       </div>
 
       <Card className="overflow-hidden">
-        <CardHeader title="Histórico de consentimento" description="Registro imutável de opt-in e opt-out (palavras SAIR/VOLTAR ou registro do atendente)." />
+        <CardHeader title="Histórico de consentimento" description="Registro permanente de quem aceitou ou recusou mensagens (palavras SAIR/VOLTAR ou registro do atendente)." />
         <ul className="divide-y divide-line text-sm">
           {(consents ?? []).length === 0 && <li className="px-5 py-6 text-center text-muted">Nenhum registro ainda.</li>}
           {(consents ?? []).map((c) => {

@@ -5,10 +5,18 @@ import { Bell, Inbox as InboxIcon, Search } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { cn, initials, timeAgo } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { HELP } from "@/components/help-content";
 import { Chat } from "./chat";
 import { CONVERSATION_SELECT, contactLabel, contactName, statusOf, type InboxConversation, type QuickReply, type TeamMember } from "./types";
 
 type Filter = "queue" | "mine" | "open" | "resolved";
+
+const EMPTY: Record<Filter, { title: string; text: string }> = {
+  queue: { title: "Ninguém na fila", text: "Quem mandar mensagem e ainda não tiver um atendente aparece aqui." },
+  mine: { title: "Nenhuma conversa com você", text: "Assuma uma conversa da Fila para ela aparecer aqui." },
+  open: { title: "Nenhuma conversa aberta", text: "As conversas em andamento de toda a equipe aparecem aqui." },
+  resolved: { title: "Nenhuma conversa resolvida", text: "Conversas encerradas ficam guardadas aqui, com o protocolo." },
+};
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "queue", label: "Fila" },
@@ -74,19 +82,30 @@ export function Inbox({
     void loadSelected();
   }, [loadSelected]);
 
-  // Tempo real: qualquer mudança nas conversas do sistema recarrega a lista
+  // Tempo real: qualquer mudança nas conversas do sistema recarrega a lista.
+  // load/loadSelected por referência: trocar de filtro não refaz a assinatura.
+  const loadRef = useRef(load);
+  const loadSelectedRef = useRef(loadSelected);
   useEffect(() => {
+    loadRef.current = load;
+    loadSelectedRef.current = loadSelected;
+  }, [load, loadSelected]);
+
+  useEffect(() => {
+    let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
     (async () => {
       const { data } = await supabase.auth.getSession();
+      if (cancelled) return;
       if (data.session) supabase.realtime.setAuth(data.session.access_token);
+      // Nome único: o canal anterior pode ainda estar saindo (removeChannel é assíncrono)
       channel = supabase
-        .channel(`inbox-${system.id}`)
+        .channel(`inbox-${system.id}-${crypto.randomUUID()}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "conversations", filter: `system_id=eq.${system.id}` }, (payload) => {
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => {
-            void load();
-            void loadSelected();
+            void loadRef.current();
+            void loadSelectedRef.current();
           }, 250);
           const row = payload.new as { status?: string; id?: string } | undefined;
           // Aviso quando entra alguém na fila (nova conversa ou lead que o robô passou para atendente)
@@ -95,9 +114,11 @@ export function Inbox({
         .subscribe();
     })();
     return () => {
+      cancelled = true;
+      if (timer.current) clearTimeout(timer.current);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [supabase, system.id, load, loadSelected]);
+  }, [supabase, system.id]);
 
   // Contador no título da aba
   useEffect(() => {
@@ -181,7 +202,8 @@ export function Inbox({
           {!loading && visible.length === 0 && (
             <li className="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-muted">
               <InboxIcon className="size-8" aria-hidden />
-              {q ? "Nada encontrado." : filter === "queue" ? "Ninguém na fila." : filter === "mine" ? "Nenhuma conversa com você." : "Nenhuma conversa aqui."}
+              <span className="font-semibold text-fg">{q ? "Nada encontrado" : EMPTY[filter].title}</span>
+              <span className="max-w-[16rem]">{q ? "Tente outro nome, telefone ou protocolo." : EMPTY[filter].text}</span>
             </li>
           )}
           {!loading &&
@@ -238,7 +260,15 @@ export function Inbox({
               <InboxIcon className="size-6" aria-hidden />
             </span>
             <p className="font-display text-lg font-bold">Selecione uma conversa</p>
-            <p className="max-w-xs text-sm text-muted">As mensagens chegam aqui em tempo real. Assuma uma conversa da fila para responder.</p>
+            <p className="max-w-sm text-sm text-muted">As mensagens chegam aqui em tempo real. Como atender:</p>
+            <ol className="mt-1 flex max-w-md flex-col gap-2 text-left text-[13px]">
+              {HELP["/atendimento"]!.steps.map((step, i) => (
+                <li key={i} className="flex gap-2.5">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary/12 text-[11px] font-bold text-primary tabular">{i + 1}</span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
           </div>
         )}
       </section>

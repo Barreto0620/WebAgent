@@ -4,6 +4,8 @@ import { Search, Users } from "lucide-react";
 import { maskPhone } from "@webagent/shared";
 import { getSession } from "@/lib/session";
 import { EmptyState, PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { initials, timeAgo } from "@/lib/utils";
@@ -37,13 +39,18 @@ export default async function ContatosPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader eyebrow={active.name} title="Contatos" description="Quem já falou com este sistema pelo WhatsApp. O contato é criado sozinho na primeira mensagem." />
-      <div className="flex flex-wrap items-start gap-3">
-      <form className="relative min-w-0 flex-1 basis-64 sm:max-w-md">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-        <input name="q" defaultValue={q} placeholder="Buscar por nome ou telefone" aria-label="Buscar contatos" className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm focus:border-primary focus:outline-none" />
-      </form>
-      <NewContactButton />
+      <PageHeader eyebrow={active.name} title="Contatos" description="Quem já falou com este sistema pelo WhatsApp. O contato é criado sozinho na primeira mensagem." action={<NewContactButton />} />
+      <HowItWorks area="/contatos" />
+      <div className="flex flex-wrap items-center gap-3">
+        <form className="relative min-w-0 flex-1 basis-64 sm:max-w-md" role="search">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input type="search" name="q" defaultValue={q} placeholder="Buscar por nome ou telefone e tecle Enter" aria-label="Buscar contatos" className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm focus:border-primary focus:outline-none" />
+        </form>
+        {q && (
+          <Link href="/contatos" className="text-sm font-semibold text-muted hover:text-fg">
+            Limpar busca
+          </Link>
+        )}
       </div>
 
       {(contacts ?? []).length === 0 ? (

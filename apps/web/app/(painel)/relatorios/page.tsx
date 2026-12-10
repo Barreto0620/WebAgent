@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { startOfDayInZone, zonedParts } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { Card, CardHeader } from "@/components/ui/card";
 import { cn, formatDuration } from "@/lib/utils";
 import { DailyChart } from "./daily-chart";
@@ -119,6 +120,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
           </div>
         }
       />
+      <HowItWorks area="/relatorios" />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpis.map((k) => (

@@ -186,7 +186,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             ) : (
               <p className="rounded-xl bg-surface-2 p-3 whitespace-pre-wrap">{c.message}</p>
             )}
-            {!isLeads && <p className="text-xs text-muted">Público: {c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(", ") : "todos com opt-in"}</p>}
+            {!isLeads && <p className="text-xs text-muted">Público: {c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(", ") : "todos que aceitaram receber"}</p>}
             <LoteChips s={loteSettings(c)} typing={c.typing} />
           </div>
         </Card>

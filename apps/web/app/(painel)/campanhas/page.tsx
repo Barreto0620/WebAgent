@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { FilePen, History, PauseCircle, Plus } from "lucide-react";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { timeAgo } from "@/lib/utils";
@@ -55,6 +56,7 @@ export default async function CampanhasPage() {
           </Link>
         }
       />
+      <HowItWorks area="/campanhas" />
 
       <QueueBoard queue={queue} systemId={active.id} />
 
@@ -81,7 +83,7 @@ export default async function CampanhasPage() {
             {drafts.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
                 <Link href={`/campanhas/${c.id}`} className="min-w-0 flex-1 truncate font-semibold hover:text-primary">{c.name}</Link>
-                <span className="text-xs text-muted">{c.kind === "leads" ? `${c.total} leads` : "opt-in"} · {timeAgo(c.created_at)}</span>
+                <span className="text-xs text-muted">{c.kind === "leads" ? `${c.total} leads` : "quem aceitou receber"} · {timeAgo(c.created_at)}</span>
                 <LoteActions id={c.id} status={c.status} />
               </div>
             ))}
@@ -112,7 +114,7 @@ export default async function CampanhasPage() {
                       <p className="flex flex-wrap gap-x-3 text-xs text-muted tabular">
                         <span>{c.sent} de {c.total} enviadas</span>
                         {c.failed > 0 && <span className="text-danger">{c.failed} falhas</span>}
-                        {c.kind === "leads" ? <span>{c.replied} responderam · {c.source_name ?? "planilha"}</span> : <span>{c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(" ") : "todos com opt-in"}</span>}
+                        {c.kind === "leads" ? <span>{c.replied} responderam · {c.source_name ?? "planilha"}</span> : <span>{c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(" ") : "todos que aceitaram receber"}</span>}
                         <span className="ml-auto">{timeAgo(c.finished_at ?? c.created_at)}</span>
                       </p>
                     </Card>

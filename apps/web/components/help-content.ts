@@ -30,9 +30,10 @@ export const HELP: Record<string, HelpEntry> = {
   "/contatos": {
     summary: "Todas as pessoas que já falaram com este número. O contato é criado sozinho na primeira mensagem.",
     steps: [
-      "Busque por nome ou telefone para abrir o histórico.",
-      "Use etiquetas (ex.: cliente, vip) para organizar e filtrar.",
-      "Registre se a pessoa aceitou receber mensagens (consentimento): campanhas só vão para quem pode receber.",
+      "Busque por nome ou parte do telefone.",
+      "Clique em “Conversar” para mandar uma mensagem e abrir o atendimento com a pessoa.",
+      "Etiquetas e consentimento são editados no painel do contato, ao lado da conversa.",
+      "“Descadastrado” é quem pediu para não receber mensagens automáticas: campanhas pulam essa pessoa.",
     ],
   },
   "/respostas-rapidas": {
@@ -52,11 +53,11 @@ export const HELP: Record<string, HelpEntry> = {
     ],
   },
   "/menu-leads": {
-    summary: "Um robô de opções numeradas que conversa com os interessados vindos das campanhas.",
+    summary: "Um robô de opções numeradas que conversa com quem responde a uma campanha (os leads, ou interessados).",
     steps: [
-      "Monte as opções (1, 2, 3…) e o que cada uma responde.",
-      "Defina quando o robô passa a conversa para um atendente.",
-      "Teste mandando a palavra de início para o número antes de usar numa campanha.",
+      "Cada menu tem uma pergunta e até 9 opções numeradas: o lead responde com o número.",
+      "Cada opção pode responder um texto, abrir outro menu, chamar o analista de plantão ou descadastrar o lead.",
+      "Use a prévia ao lado para simular a conversa antes de salvar.",
     ],
   },
   "/horarios": {
@@ -72,7 +73,7 @@ export const HELP: Record<string, HelpEntry> = {
     steps: [
       "Cadastre os analistas com o número de WhatsApp de cada um.",
       "Os avisos seguem em rodízio, na ordem da lista.",
-      "Use “Testar” para confirmar que o aviso chega.",
+      "Use o botão de aviso de teste, ao lado de cada analista, para confirmar que a mensagem chega.",
     ],
   },
   "/campanhas": {
@@ -96,7 +97,7 @@ export const HELP: Record<string, HelpEntry> = {
   "/relatorios": {
     summary: "Como está o atendimento no período: volume, tempos de resposta e resultado por atendente.",
     steps: [
-      "Escolha o período no topo.",
+      "Escolha o período: 7, 30 ou 90 dias.",
       "Compare conversas abertas e resolvidas por dia.",
       "Acompanhe o tempo da 1ª resposta: é o que o cliente mais sente.",
     ],
@@ -112,7 +113,7 @@ export const HELP: Record<string, HelpEntry> = {
   "/equipe": {
     summary: "Quem acessa este sistema e o que cada pessoa pode fazer.",
     steps: [
-      "Convide pelo e-mail: a pessoa recebe o acesso.",
+      "Adicione pelo e-mail. Se a pessoa ainda não tem conta, defina uma senha provisória e passe para ela.",
       "Atendente: atende conversas. Supervisor: também configura automações, campanhas e publicações. Administrador: tudo, inclusive canais e equipe.",
       "Remova o acesso de quem sair da equipe.",
     ],
@@ -133,7 +134,11 @@ export const HELP: Record<string, HelpEntry> = {
     ],
   },
   "/configuracoes": {
-    summary: "Seus dados de acesso: nome, foto, senha e aparência do painel.",
-    steps: ["Atualize nome e foto.", "Troque a senha quando precisar.", "Escolha o tema claro ou escuro."],
+    summary: "Seus dados de acesso ao WebAgent.",
+    steps: [
+      "Atualize seu nome: é ele que a equipe vê nas conversas.",
+      "Troque a senha quando precisar (mínimo de 10 caracteres, com letras e números).",
+      "Para alternar entre tema claro e escuro, use o ícone de sol no topo da tela.",
+    ],
   },
 };

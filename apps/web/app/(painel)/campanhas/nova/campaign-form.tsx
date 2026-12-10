@@ -88,10 +88,10 @@ export function CampaignForm({ tags, optInTotal, systemName }: { tags: { tag: st
           <CardHeader title="2. Público" description="Somente contatos marcados como “Aceita mensagens”." />
           <div className="flex flex-col gap-3 p-5">
             {tags.length === 0 ? (
-              <p className="text-sm text-muted">Nenhuma etiqueta entre os contatos com opt-in. A campanha vai para todos os {optInTotal} contatos que aceitaram.</p>
+              <p className="text-sm text-muted">Nenhuma etiqueta entre os contatos que aceitaram receber. A campanha vai para todos os {optInTotal} contatos que aceitaram.</p>
             ) : (
               <>
-                <p className="text-[13px] text-muted">Escolha etiquetas (qualquer uma delas). Sem seleção = todos com opt-in.</p>
+                <p className="text-[13px] text-muted">Escolha etiquetas (qualquer uma delas). Sem seleção = todos que aceitaram receber.</p>
                 <div className="flex flex-wrap gap-2">
                   {tags.map(({ tag, count: n }) => {
                     const on = selected.includes(tag);

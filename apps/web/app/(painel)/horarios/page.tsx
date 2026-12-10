@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { HoursEditor } from "./hours-editor";
 import { HolidaysCard } from "./holidays-card";
 
@@ -34,6 +35,7 @@ export default async function HorariosPage() {
         title="Horário de funcionamento"
         description={`Fora deste horário, quem chamar recebe automaticamente a mensagem de ausência com o protocolo. Fuso: ${active.timezone.replace("_", " ")}.`}
       />
+      <HowItWorks area="/horarios" />
       <div className="grid items-start gap-4 xl:grid-cols-[1.5fr_1fr]">
         <HoursEditor initial={days} />
         <HolidaysCard holidays={holidays ?? []} />

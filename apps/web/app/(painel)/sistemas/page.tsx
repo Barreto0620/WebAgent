@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Boxes } from "lucide-react";
 import { getSession } from "@/lib/session";
 import { EmptyState, PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { Badge, StatusDot } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { UseSystemButton } from "./use-system-button";
@@ -29,6 +30,7 @@ export default async function SistemasPage() {
         title="Sistemas"
         description="Cada sistema da WebCash tem seu próprio número, horários, mensagens automáticas e equipe. Ao trocar de sistema, todas as abas passam a mostrar os dados dele."
       />
+      <HowItWorks area="/sistemas" />
 
       {systems.length === 0 ? (
         <EmptyState title="Nenhum sistema liberado" icon={<Boxes className="size-6" />}>

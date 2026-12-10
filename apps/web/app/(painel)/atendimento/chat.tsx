@@ -83,7 +83,8 @@ export function Chat({
       setLoading(false);
     })();
     const channel = supabase
-      .channel(`conv-${c.id}`)
+      // Nome único: reabrir a mesma conversa não reaproveita o canal que ainda está saindo
+      .channel(`conv-${c.id}-${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `conversation_id=eq.${c.id}` }, (payload) => {
         const row = payload.new as InboxMessage;
         if (!row?.id) return;

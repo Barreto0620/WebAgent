@@ -5,6 +5,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { zonedParts } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -66,6 +67,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
           ) : undefined
         }
       />
+      <HowItWorks area="/publicacoes" />
 
       {(accounts ?? []).length === 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-2/60 px-4 py-3 text-sm text-muted">

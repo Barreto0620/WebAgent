@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { LeadMenuConfig } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { MenuEditor } from "./menu-editor";
 
 export const metadata: Metadata = { title: "Menu de leads" };
@@ -19,6 +20,7 @@ export default async function MenuLeadsPage() {
         title="Menu de leads"
         description="O robô que conversa com os leads das campanhas. O lead responde com o número da opção e a conversa avança sozinha até passar para um atendente."
       />
+      <HowItWorks area="/menu-leads" />
       <MenuEditor initial={data!.lead_menu as unknown as LeadMenuConfig} systemName={active.name} />
     </div>
   );

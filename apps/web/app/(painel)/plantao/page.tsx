@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { OnCallManager, type Analyst } from "./oncall-manager";
 
 export const metadata: Metadata = { title: "Plantão" };
@@ -53,6 +54,7 @@ export default async function PlantaoPage() {
         title="Plantão"
         description="Quando o robô não entende o lead ou ele pede um especialista, o analista da vez recebe um aviso no WhatsApp com o nome do estabelecimento, o telefone e o link da conversa. Os avisos seguem em rodízio: um analista por vez, na ordem da lista."
       />
+      <HowItWorks area="/plantao" />
       <OnCallManager
         analysts={list}
         enabled={settings?.oncall_enabled ?? true}

@@ -27,13 +27,13 @@ export async function apiFetch<T>(path: string, init: { method?: string; body?: 
     console.error(`[api] ${init.method ?? "GET"} ${API_URL}${path}:`, err);
     throw new Error(
       timeout
-        ? "A API demorou demais para responder. Tente de novo em instantes."
+        ? "O servidor demorou demais para responder. Tente de novo em instantes."
         : process.env.NODE_ENV === "production"
-          ? "Não foi possível falar com a API do WebAgent. Tente de novo em instantes."
+          ? "Não foi possível falar com o servidor do WebAgent. Verifique sua internet e tente de novo em instantes."
           : `A API não está respondendo em ${API_URL}. Ela precisa estar rodando para esta ação (veja o terminal do pnpm dev).`,
     );
   }
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(json.error ?? `Falha na API (${res.status})`);
+  if (!res.ok) throw new Error(json.error ?? `O servidor recusou a ação (código ${res.status}). Tente de novo; se continuar, avise um administrador.`);
   return json;
 }

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { canManage, getSession } from "@/lib/session";
 import { apiFetch } from "@/lib/api";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import type { TeamRow } from "@/app/actions/team";
 import { TeamManager } from "./team-manager";
 
@@ -28,6 +29,7 @@ export default async function EquipePage() {
         title="Equipe"
         description="Quem acessa este sistema e com qual papel. Cada pessoa só vê os sistemas em que foi incluída."
       />
+      <HowItWorks area="/equipe" />
       {error ? <p className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">{error}</p> : <TeamManager rows={rows} meId={user.id} systemName={active.name} />}
     </div>
   );

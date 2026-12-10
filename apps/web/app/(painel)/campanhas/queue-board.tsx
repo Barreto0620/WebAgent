@@ -105,7 +105,7 @@ export function useLiveRefresh(systemId: string, enabled: boolean) {
       if (!alive) return;
       if (data.session) supabase.realtime.setAuth(data.session.access_token);
       channel = supabase
-        .channel(`fila-${systemId}`)
+        .channel(`fila-${systemId}-${crypto.randomUUID()}`)
         .on("postgres_changes", { event: "*", schema: "public", table: "campaigns", filter: `system_id=eq.${systemId}` }, refresh)
         .on("postgres_changes", { event: "*", schema: "public", table: "campaign_dispatch", filter: `system_id=eq.${systemId}` }, refresh)
         .subscribe();

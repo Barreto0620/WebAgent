@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export function SourceTabs({ current }: { current: "leads" | "optin" }) {
   const tabs = [
     { id: "leads", href: "/campanhas/nova", icon: FileSpreadsheet, title: "Planilha de leads", desc: "Arquivo ou link · mensagem por linha · acompanhamento automático" },
-    { id: "optin", href: "/campanhas/nova?tipo=optin", icon: ShieldCheck, title: "Contatos que aceitaram", desc: "Clientes com opt-in, filtrados por etiqueta" },
+    { id: "optin", href: "/campanhas/nova?tipo=optin", icon: ShieldCheck, title: "Contatos que aceitaram", desc: "Clientes que aceitaram receber, filtrados por etiqueta" },
   ] as const;
   return (
     <nav aria-label="Tipo de campanha" className="grid gap-3 sm:grid-cols-2">

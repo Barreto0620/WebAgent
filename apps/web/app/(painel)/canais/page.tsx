@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
+import { HowItWorks } from "@/components/how-it-works";
 import { socialProviders } from "@/app/actions/social";
 import { SocialAccounts } from "./social-accounts";
 import { WhatsAppChannels } from "./whatsapp-channels";
@@ -28,6 +29,7 @@ export default async function CanaisPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader eyebrow={active.name} title="Canais" description="O número de WhatsApp do atendimento e as redes sociais usadas em Publicações." />
+      <HowItWorks area="/canais" />
       <WhatsAppChannels key={active.id} systemId={active.id} systemName={active.name} channels={channels ?? []} />
 
       <Suspense>
