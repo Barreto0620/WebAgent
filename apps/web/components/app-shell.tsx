@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, LayoutDashboard, MessagesSquare, Users, Boxes, MoreHorizontal } from "lucide-react";
+import { Menu, X, LayoutDashboard, MessagesSquare, Users, Boxes, MoreHorizontal, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Sidebar } from "./sidebar";
 import type { SwitcherSystem } from "./system-switcher";
 import { UserMenu } from "./user-menu";
 import { StatusDot } from "./ui/badge";
+import { hasRole } from "./nav";
 
 export interface ShellStatus {
   channel: "connected" | "connecting" | "disconnected" | "error" | "none";
@@ -44,12 +45,16 @@ export function AppShell({
   useEffect(() => setDrawer(false), [path]);
 
   const channelPill = {
-    connected: { tone: "success" as const, text: "WhatsApp conectado" },
-    connecting: { tone: "warning" as const, text: "Conectando WhatsApp" },
-    disconnected: { tone: "danger" as const, text: "WhatsApp desconectado" },
-    error: { tone: "danger" as const, text: "WhatsApp com erro" },
-    none: { tone: "neutral" as const, text: "Nenhum número conectado" },
+    connected: { tone: "success" as const, text: "WhatsApp conectado", fix: null },
+    connecting: { tone: "warning" as const, text: "Conectando WhatsApp", fix: "Acompanhar" },
+    disconnected: { tone: "danger" as const, text: "WhatsApp desconectado", fix: "Conectar agora" },
+    error: { tone: "danger" as const, text: "WhatsApp com erro", fix: "Resolver" },
+    none: { tone: "neutral" as const, text: "Nenhum número conectado", fix: "Conectar agora" },
   }[status.channel];
+  // Só quem pode resolver vê o atalho; os demais veem o aviso para chamar um administrador
+  const canFixChannel = hasRole(role, "admin");
+  const canEditHours = hasRole(role, "supervisor");
+  const needsChannel = channelPill.fix !== null && activeId !== null;
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
@@ -78,14 +83,44 @@ export function AppShell({
               <Menu className="size-5" />
             </button>
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-              <span className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs sm:inline-flex">
-                <StatusDot tone={channelPill.tone} pulse={status.channel === "connecting"} />
-                {channelPill.text}
-              </span>
-              <span className="inline-flex items-center gap-2 truncate rounded-full border border-line bg-surface px-3 py-1 text-xs">
-                <StatusDot tone={status.open ? "success" : "warning"} />
-                <span className="truncate">{status.openLabel}</span>
-              </span>
+              {needsChannel && canFixChannel ? (
+                <Link
+                  href="/canais"
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors",
+                    channelPill.tone === "danger" ? "border-danger/45 bg-danger/8 hover:bg-danger/15" : "border-line bg-surface hover:bg-surface-2",
+                  )}
+                >
+                  <StatusDot tone={channelPill.tone} pulse={status.channel === "connecting"} />
+                  <span className="hidden sm:inline">{channelPill.text} ·</span>
+                  <span className="font-semibold underline underline-offset-2">{channelPill.fix}</span>
+                  <ArrowRight className="size-3" aria-hidden />
+                </Link>
+              ) : (
+                <span
+                  className="hidden items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs sm:inline-flex"
+                  title={needsChannel ? "Peça a um administrador para conectar o número em Canais." : undefined}
+                >
+                  <StatusDot tone={channelPill.tone} pulse={status.channel === "connecting"} />
+                  {channelPill.text}
+                  {needsChannel && <span className="text-muted">· avise um administrador</span>}
+                </span>
+              )}
+              {canEditHours && activeId ? (
+                <Link
+                  href="/horarios"
+                  className="inline-flex min-w-0 items-center gap-2 truncate rounded-full border border-line bg-surface px-3 py-1 text-xs transition-colors hover:bg-surface-2"
+                  title="Alterar horário de atendimento"
+                >
+                  <StatusDot tone={status.open ? "success" : "warning"} />
+                  <span className="truncate">{status.openLabel}</span>
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-2 truncate rounded-full border border-line bg-surface px-3 py-1 text-xs">
+                  <StatusDot tone={status.open ? "success" : "warning"} />
+                  <span className="truncate">{status.openLabel}</span>
+                </span>
+              )}
             </div>
             <UserMenu {...user} />
           </div>
