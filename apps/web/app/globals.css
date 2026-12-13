@@ -123,3 +123,19 @@ h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Barras de rolagem finas e discretas, na cor do tema (no Windows a padrão é larga, clara e com setas) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+
+/* Rola sem mostrar barra; o esmaecido no fim indica que há mais conteúdo */
+.scroll-quiet {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  padding-bottom: 28px;
+}
+.scroll-quiet::-webkit-scrollbar {
+  display: none;
+}

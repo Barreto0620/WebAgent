@@ -30,7 +30,7 @@ export function Sidebar({
 
       <SystemSwitcher systems={systems} activeId={activeId} />
 
-      <div className="-mr-1 mt-2 flex-1 overflow-y-auto pr-1">
+      <div className="scroll-quiet -mr-1 mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
         {NAV.map((section) => ({ ...section, items: section.items.filter((it) => hasRole(role, it.min)) }))
           .filter((section) => section.items.length > 0)
           .map((section, i) => (
