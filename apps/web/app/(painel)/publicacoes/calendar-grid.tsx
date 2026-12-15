@@ -12,7 +12,7 @@ import {
   Plus,
 } from "lucide-react";
 import { duplicatePost, movePost } from "@/app/actions/posts";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 import { POST_STATUS, type PostStatus } from "./shared";
 import {
   canMove,
@@ -26,6 +26,8 @@ export interface CalendarPost {
   caption: string;
   status: PostStatus;
   scheduled_at: string | null;
+  /** Quem criou (null enquanto a cópia ainda está sendo criada) */
+  author: string | null;
 }
 
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -108,6 +110,7 @@ export function CalendarGrid({
       ...post,
       id: `tmp-${crypto.randomUUID()}`,
       status: "draft",
+      author: null,
     };
     setByDay((m) => ({ ...m, [to]: [...(m[to] ?? []), tmp] }));
     start(async () => {
@@ -232,6 +235,7 @@ export function CalendarGrid({
                             {temp ? "Copiando…" : st.label}
                             {p.scheduled_at &&
                               ` · ${timeFmt.format(new Date(p.scheduled_at))}`}
+                            {p.author && ` · por ${p.author}`}
                           </span>
                           <span className="truncate text-sm">
                             {p.caption || "Sem legenda"}
@@ -470,7 +474,7 @@ export function CalendarGrid({
                                   !copying &&
                                   "opacity-40",
                               )}
-                              title={`${st.label} · ${p.caption || "Sem legenda"}${draggable ? (movable ? " — arraste para mover (solte segurando Alt para duplicar)" : " — arraste para duplicar") : ""}`}
+                              title={`${st.label} · ${p.caption || "Sem legenda"}${p.author ? ` · por ${p.author}` : ""}${draggable ? (movable ? " — arraste para mover (solte segurando Alt para duplicar)" : " — arraste para duplicar") : ""}`}
                             >
                               {busy ? (
                                 <Loader2 className="size-2.5 shrink-0 animate-spin text-primary" />
@@ -488,6 +492,14 @@ export function CalendarGrid({
                                   : ""}{" "}
                                 {p.caption || "Sem legenda"}
                               </span>
+                              {p.author && (
+                                <span
+                                  className="shrink-0 rounded bg-surface px-1 text-[9px] leading-4 font-bold text-muted"
+                                  aria-label={`por ${p.author}`}
+                                >
+                                  {initials(p.author)}
+                                </span>
+                              )}
                             </Link>
                             {draggable && (
                               <button

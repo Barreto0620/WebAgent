@@ -11,6 +11,8 @@ import { Composer } from "../composer";
 import { ContentDownloads } from "../content-downloads";
 import { downloadBaseName, isoToLocalInput, POST_STATUS, type PostStatus } from "../shared";
 import { PostActions, PostAutoRefresh, PostMediaGrid } from "./post-actions";
+import { authorName, loadHistory, loadPeople } from "@/lib/people";
+import { ActivityHistory, AuthorLine } from "@/components/activity-history";
 
 export const metadata: Metadata = { title: "Publicação" };
 
@@ -25,10 +27,14 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
   if (!post) notFound();
   const manage = canManage(role, "supervisor");
 
-  const [{ data: targets }, { data: accounts }] = await Promise.all([
+  const [{ data: targets }, { data: accounts }, people, history] = await Promise.all([
     supabase.from("post_targets").select("id, status, error, permalink, published_at, account_id, social_accounts!inner(name, provider)").eq("post_id", post.id),
     supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", active.id).order("provider"),
+    loadPeople(supabase, active.id, [post.created_by]),
+    loadHistory(supabase, active.id, "post", post.id),
   ]);
+  const author = <AuthorLine name={authorName(people, post.created_by)} at={post.created_at} timeZone={active.timezone} className="-mt-3" />;
+  const historyCard = <ActivityHistory entries={history} timeZone={active.timezone} emptyText="Nenhuma ação registrada ainda. As próximas edições, agendamentos e mudanças de dia aparecem aqui." />;
 
   const st = POST_STATUS[post.status as PostStatus];
   const media = (post.media as unknown as PostMedia[]) ?? [];
@@ -49,6 +55,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           description={post.scheduled_at ? `No calendário em ${dt.format(new Date(post.scheduled_at))}` : "Sem data: aparece só em “Rascunhos e pendências”."}
           action={<PostActions id={post.id} status={post.status} move={moveInfo} />}
         />
+        {author}
         <Composer
           systemId={active.id}
           postId={post.id}
@@ -56,6 +63,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           initial={{ caption: post.caption, hashtags: post.hashtags, media, accountIds: (targets ?? []).map((t) => t.account_id), plannedAt }}
           accounts={accounts ?? []}
         />
+        {historyCard}
       </div>
     );
   }
@@ -80,6 +88,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           ) : undefined
         }
       />
+      {author}
       <div className="grid items-start gap-4 *:min-w-0 lg:grid-cols-[1.2fr_1fr]">
         <Card>
           <CardHeader
@@ -124,6 +133,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           </ul>
         </Card>
       </div>
+      {historyCard}
     </div>
   );
 }

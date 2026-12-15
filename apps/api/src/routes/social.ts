@@ -5,6 +5,7 @@ import { db } from "../lib/supabase";
 import { connection, schedulePublish } from "../queues";
 import { requireSystemRole, requireUser } from "../lib/auth";
 import { badRequest, notFound } from "../lib/errors";
+import { audit } from "../lib/audit";
 import { metaAuthUrl, metaConfigured, metaExchange } from "../social/meta";
 import { tiktokAuthUrl, tiktokConfigured, tiktokExchange } from "../social/tiktok";
 import { loadPost, validatePost } from "../services/publishing";
@@ -106,6 +107,7 @@ export async function socialRoutes(app: FastifyInstance) {
     if (when.getTime() < Date.now() - 60_000) throw badRequest("A data escolhida já passou.");
     await db.from("posts").update({ status: "scheduled", scheduled_at: when.toISOString() }).eq("id", loaded.post.id);
     await schedulePublish(loaded.post.id, when.getTime() - Date.now());
+    await audit({ systemId: loaded.post.system_id, actorId: user.id, action: "post.schedule", entity: "post", entityId: loaded.post.id, metadata: { scheduledAt: scheduledAt ? when.toISOString() : null } });
     return { ok: true };
   });
 
@@ -123,6 +125,7 @@ export async function socialRoutes(app: FastifyInstance) {
     const { data: moved } = await db.from("posts").update({ scheduled_at: when.toISOString() }).eq("id", loaded.post.id).eq("status", "scheduled").select("id");
     if (!moved?.length) throw badRequest("A publicação já começou a sair. Não dá mais para remarcar.");
     await schedulePublish(loaded.post.id, when.getTime() - Date.now());
+    await audit({ systemId: loaded.post.system_id, actorId: user.id, action: "post.move", entity: "post", entityId: loaded.post.id, metadata: { from: loaded.post.scheduled_at, to: when.toISOString() } });
     return { ok: true };
   });
 
@@ -134,6 +137,7 @@ export async function socialRoutes(app: FastifyInstance) {
     if (loaded.post.status !== "scheduled") throw badRequest("Só publicações agendadas podem ser canceladas.");
     // Volta para rascunho mantendo a data: continua no calendário e dá para editar e agendar de novo
     await db.from("posts").update({ status: "draft" }).eq("id", loaded.post.id);
+    await audit({ systemId: loaded.post.system_id, actorId: user.id, action: "post.cancel", entity: "post", entityId: loaded.post.id });
     return { ok: true };
   });
 
@@ -145,6 +149,7 @@ export async function socialRoutes(app: FastifyInstance) {
     if (loaded.post.status !== "failed" && loaded.post.status !== "partial") throw badRequest("Nada para tentar de novo.");
     await db.from("posts").update({ status: "scheduled" }).eq("id", loaded.post.id);
     await schedulePublish(loaded.post.id, 0);
+    await audit({ systemId: loaded.post.system_id, actorId: user.id, action: "post.retry", entity: "post", entityId: loaded.post.id });
     return { ok: true };
   });
 }

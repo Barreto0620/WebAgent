@@ -1,6 +1,7 @@
 import "server-only";
 import { startOfDayInZone, type LoteSettings, type Tables } from "@webagent/shared";
 import type { createClient } from "@/lib/supabase/server";
+import { authorName, loadPeople } from "@/lib/people";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Campaign = Tables<"campaigns">;
@@ -13,6 +14,9 @@ export interface QueueLote {
   running: boolean;
   scheduledAt: number | null;
   createdAt: number;
+  /** Quem criou o lote */
+  author: string;
+  createdAtIso: string;
   total: number;
   sent: number;
   pending: number;
@@ -56,6 +60,7 @@ export async function loadQueue(supabase: Supabase, systemId: string, timezone: 
     supabase.from("campaigns").select("*").eq("system_id", systemId).in("status", ["running", "scheduled"]).limit(200),
     supabase.from("campaign_dispatch").select("next_at, note, updated_at").eq("system_id", systemId).maybeSingle(),
   ]);
+  const people = await loadPeople(supabase, systemId, (rows ?? []).map((c) => c.created_by));
   const dayStart = startOfDayInZone(new Date(), timezone);
   const running = (rows ?? []).filter((c) => c.status === "running");
   const today = new Map<string, number>();
@@ -73,6 +78,8 @@ export async function loadQueue(supabase: Supabase, systemId: string, timezone: 
     running: c.status === "running",
     scheduledAt: c.scheduled_at ? Date.parse(c.scheduled_at) : null,
     createdAt: Date.parse(c.created_at),
+    author: authorName(people, c.created_by),
+    createdAtIso: c.created_at,
     total: c.total,
     sent: c.sent,
     pending: pendingOf(c),

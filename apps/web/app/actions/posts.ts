@@ -9,6 +9,13 @@ import { isoToLocalInput, localInputToIso } from "@/app/(painel)/publicacoes/sha
 
 type Result = { ok: true } | { ok: false; error: string };
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Registra a ação no histórico da publicação (falha no registro não desfaz a ação). */
+async function logPost(supabase: Supabase, systemId: string, action: string, postId: string, metadata: Record<string, unknown> = {}) {
+  await supabase.rpc("log_audit", { p_system: systemId, p_action: action, p_entity: "post", p_entity_id: postId, p_metadata: metadata as never });
+}
+
 const mediaSchema = z.object({
   path: z.string().min(10).max(300),
   mime: z.string().max(60),
@@ -49,6 +56,7 @@ export async function saveDraft(input: unknown): Promise<Result> {
     const { error: tErr } = await supabase.from("post_targets").insert(d.accountIds.map((account_id) => ({ post_id: d.id, system_id: active.id, account_id })));
     if (tErr) return { ok: false, error: "Não foi possível salvar as contas de destino." };
   }
+  await logPost(supabase, active.id, existing ? "post.update" : "post.create", d.id);
   revalidatePath("/publicacoes");
   return { ok: true };
 }
@@ -85,6 +93,7 @@ export async function movePost(id: string, day: string): Promise<Result> {
   if (post.status === "draft") {
     const { error } = await supabase.from("posts").update({ scheduled_at: at }).eq("id", id);
     if (error) return { ok: false, error: "Não foi possível mover o rascunho." };
+    await logPost(supabase, active.id, "post.move", id, { from: post.scheduled_at, to: at });
     revalidatePath("/publicacoes");
     return { ok: true };
   }
@@ -137,6 +146,7 @@ export async function duplicatePost(id: string, day: string): Promise<{ ok: true
   const { data: targets } = await supabase.from("post_targets").select("account_id, social_accounts!inner(status)").eq("post_id", id);
   const accounts = (targets ?? []).filter((t) => (t.social_accounts as unknown as { status: string }).status === "active").map((t) => t.account_id);
   if (accounts.length) await supabase.from("post_targets").insert(accounts.map((account_id) => ({ post_id: newId, system_id: active.id, account_id })));
+  await logPost(supabase, active.id, "post.duplicate", newId, { from: id });
 
   revalidatePath("/publicacoes");
   return { ok: true, id: newId };
@@ -154,8 +164,9 @@ export async function deletePost(id: string): Promise<Result> {
   if (!active || !canManage(role, "supervisor")) return { ok: false, error: "Sem permissão." };
   const supabase = await createClient();
   const { data: post } = await supabase.from("posts").select("media").eq("id", id).maybeSingle();
-  const { error } = await supabase.from("posts").delete().eq("id", id);
+  const { data: removed, error } = await supabase.from("posts").delete().eq("id", id).select("id");
   if (error) return { ok: false, error: "Cancele o agendamento antes de excluir." };
+  if (removed?.length) await logPost(supabase, active.id, "post.delete", id);
   const paths = ((post?.media as { path: string }[] | null) ?? []).map((m) => m.path);
   if (paths.length) await supabase.storage.from("social").remove(paths);
   revalidatePath("/publicacoes");

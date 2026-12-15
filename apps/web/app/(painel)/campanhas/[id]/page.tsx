@@ -13,6 +13,8 @@ import { CampaignControls, AutoRefresh, SyncButton } from "./controls";
 import { EditSettings } from "./edit-settings";
 import { loadQueue, loteSettings, pendingOf } from "../queue-data";
 import { LoteChips } from "../queue-board";
+import { authorName, loadHistory, loadPeople } from "@/lib/people";
+import { ActivityHistory, AuthorLine } from "@/components/activity-history";
 
 export const metadata: Metadata = { title: "Campanha" };
 
@@ -55,6 +57,8 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   }
   const topChoices = [...choiceCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
 
+  const [people, history] = await Promise.all([loadPeople(supabase, active.id, [c.created_by]), loadHistory(supabase, active.id, "campaign", c.id)]);
+
   const editable = ["draft", "scheduled", "running", "paused"].includes(c.status);
   const queue = editable ? await loadQueue(supabase, active.id, active.timezone) : null;
   const position = queue ? queue.lotes.findIndex((l) => l.id === c.id) : -1;
@@ -96,6 +100,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
         }
         action={<CampaignControls id={c.id} status={c.status} />}
       />
+      <AuthorLine name={authorName(people, c.created_by)} at={c.created_at} timeZone={active.timezone} className="-mt-3" />
 
       {c.status === "paused" && (
         <p className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-gold">
@@ -218,6 +223,8 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
           </ul>
         </Card>
       </div>
+
+      <ActivityHistory entries={history} timeZone={active.timezone} emptyText="Nenhuma ação registrada neste lote ainda." />
     </div>
   );
 }

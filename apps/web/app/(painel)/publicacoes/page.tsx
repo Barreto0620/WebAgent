@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { POST_STATUS, type PostStatus } from "./shared";
 import { CalendarGrid, type CalendarPost } from "./calendar-grid";
+import { authorName, loadPeople } from "@/lib/people";
 
 export const metadata: Metadata = { title: "Publicações" };
 
@@ -35,17 +36,18 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
   const next = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}`;
 
   const [{ data: monthPosts }, { data: drafts }, { data: accounts }] = await Promise.all([
-    supabase.from("posts").select("id, caption, status, scheduled_at, published_at, post_targets(social_accounts(provider))").eq("system_id", active.id).or(`and(scheduled_at.gte.${from},scheduled_at.lt.${to}),and(published_at.gte.${from},published_at.lt.${to})`).limit(500),
-    supabase.from("posts").select("id, caption, status, scheduled_at, updated_at").eq("system_id", active.id).in("status", ["draft", "failed", "partial"]).order("updated_at", { ascending: false }).limit(20),
+    supabase.from("posts").select("id, caption, status, scheduled_at, published_at, created_by, post_targets(social_accounts(provider))").eq("system_id", active.id).or(`and(scheduled_at.gte.${from},scheduled_at.lt.${to}),and(published_at.gte.${from},published_at.lt.${to})`).limit(500),
+    supabase.from("posts").select("id, caption, status, scheduled_at, updated_at, created_by").eq("system_id", active.id).in("status", ["draft", "failed", "partial"]).order("updated_at", { ascending: false }).limit(20),
     supabase.from("social_accounts").select("id").eq("system_id", active.id),
   ]);
 
+  const people = await loadPeople(supabase, active.id, [...(monthPosts ?? []), ...(drafts ?? [])].map((p) => p.created_by));
   const byDay = new Map<string, CalendarPost[]>();
   for (const p of monthPosts ?? []) {
     const when = p.scheduled_at ?? p.published_at;
     if (!when) continue;
     const key = zonedParts(new Date(when), active.timezone).isoDate;
-    byDay.set(key, [...(byDay.get(key) ?? []), { id: p.id, caption: p.caption, status: p.status as PostStatus, scheduled_at: p.scheduled_at }]);
+    byDay.set(key, [...(byDay.get(key) ?? []), { id: p.id, caption: p.caption, status: p.status as PostStatus, scheduled_at: p.scheduled_at, author: authorName(people, p.created_by) }]);
   }
   const upcoming = (monthPosts ?? [])
     .filter((p) => p.status === "scheduled" && p.scheduled_at && new Date(p.scheduled_at) > new Date())
@@ -113,6 +115,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
                   <Link href={`/publicacoes/${p.id}`} className="flex flex-col gap-0.5 px-5 py-2.5 hover:bg-surface-2">
                     <span className="text-xs font-semibold text-primary first-letter:uppercase">{dayFmt.format(new Date(p.scheduled_at!))} · {timeFmt.format(new Date(p.scheduled_at!))}</span>
                     <span className="truncate text-sm">{p.caption || "Sem legenda"}</span>
+                    <span className="text-[11px] text-muted">por {authorName(people, p.created_by)}</span>
                   </Link>
                 </li>
               ))}
@@ -127,7 +130,7 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
                   <Link href={`/publicacoes/${p.id}`} className="flex items-center gap-2 px-5 py-2.5 hover:bg-surface-2">
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-sm">{p.caption || "Sem legenda"}</span>
-                      <span className="text-[11px] text-muted">{p.scheduled_at ? `Para ${shortFmt.format(new Date(p.scheduled_at))} · ${timeFmt.format(new Date(p.scheduled_at))}` : "Sem data"}</span>
+                      <span className="text-[11px] text-muted">{p.scheduled_at ? `Para ${shortFmt.format(new Date(p.scheduled_at))} · ${timeFmt.format(new Date(p.scheduled_at))}` : "Sem data"} · por {authorName(people, p.created_by)}</span>
                     </span>
                     <Badge tone={POST_STATUS[p.status as PostStatus].tone}>{POST_STATUS[p.status as PostStatus].label}</Badge>
                   </Link>

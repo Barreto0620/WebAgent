@@ -11,6 +11,7 @@ import { Badge, StatusDot } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { AuthorLine } from "@/components/activity-history";
 import type { QueueSnapshot } from "./queue-data";
 import { formatSpan, formatWhen, useNow } from "./send-settings";
 
@@ -201,6 +202,7 @@ export function QueueBoard({ queue, systemId }: { queue: QueueSnapshot; systemId
                   </p>
                 )}
                 <LoteChips s={l.settings} typing={l.typing} className="sm:pl-10" />
+                <AuthorLine name={l.author} at={l.createdAtIso} timeZone={tz} verb="Agendado por" className="sm:pl-10" />
               </li>
             );
           })}

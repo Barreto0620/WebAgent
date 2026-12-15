@@ -45,6 +45,7 @@ export async function createCampaign(input: unknown, startNow: boolean): Promise
     .select("id")
     .single();
   if (error) return { ok: false, error: "Não foi possível salvar a campanha." };
+  await supabase.rpc("log_audit", { p_system: active.id, p_action: "campaign.create", p_entity: "campaign", p_entity_id: data.id, p_metadata: { kind: "optin" } as never });
   if (startNow) {
     try {
       await apiFetch(`/campaigns/${data.id}/start`, { method: "POST" });

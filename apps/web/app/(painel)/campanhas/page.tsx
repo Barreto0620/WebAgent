@@ -11,6 +11,8 @@ import { timeAgo } from "@/lib/utils";
 import { CAMPAIGN_STATUS } from "./status";
 import { loadQueue, loteSettings, pendingOf } from "./queue-data";
 import { LoteActions, LoteChips, QueueBoard } from "./queue-board";
+import { authorName, loadPeople } from "@/lib/people";
+import { AuthorLine } from "@/components/activity-history";
 
 export const metadata: Metadata = { title: "Campanhas" };
 
@@ -40,6 +42,8 @@ export default async function CampanhasPage() {
       .order("created_at", { ascending: false })
       .limit(60),
   ]);
+  const people = await loadPeople(supabase, active.id, (others ?? []).map((c) => c.created_by));
+  const by = (c: { created_by: string | null }) => authorName(people, c.created_by);
   const paused = (others ?? []).filter((c) => c.status === "paused");
   const drafts = (others ?? []).filter((c) => c.status === "draft");
   const history = (others ?? []).filter((c) => c.status === "completed" || c.status === "canceled");
@@ -71,6 +75,7 @@ export default async function CampanhasPage() {
                   <LoteActions id={c.id} status={c.status} />
                 </div>
                 <LoteChips s={loteSettings(c)} typing={c.typing} />
+                <AuthorLine name={by(c)} at={c.created_at} timeZone={active.timezone} />
               </div>
             ))}
           </Card>
@@ -83,7 +88,7 @@ export default async function CampanhasPage() {
             {drafts.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5">
                 <Link href={`/campanhas/${c.id}`} className="min-w-0 flex-1 truncate font-semibold hover:text-primary">{c.name}</Link>
-                <span className="text-xs text-muted">{c.kind === "leads" ? `${c.total} leads` : "quem aceitou receber"} · {timeAgo(c.created_at)}</span>
+                <span className="text-xs text-muted">{c.kind === "leads" ? `${c.total} leads` : "quem aceitou receber"} · por <b className="font-medium text-fg">{by(c)}</b> · {timeAgo(c.created_at)}</span>
                 <LoteActions id={c.id} status={c.status} />
               </div>
             ))}
@@ -115,7 +120,7 @@ export default async function CampanhasPage() {
                         <span>{c.sent} de {c.total} enviadas</span>
                         {c.failed > 0 && <span className="text-danger">{c.failed} falhas</span>}
                         {c.kind === "leads" ? <span>{c.replied} responderam · {c.source_name ?? "planilha"}</span> : <span>{c.audience_tags.length ? c.audience_tags.map((t) => `#${t}`).join(" ") : "todos que aceitaram receber"}</span>}
-                        <span className="ml-auto">{timeAgo(c.finished_at ?? c.created_at)}</span>
+                        <span className="ml-auto">por {by(c)} · {timeAgo(c.finished_at ?? c.created_at)}</span>
                       </p>
                     </Card>
                   </Link>

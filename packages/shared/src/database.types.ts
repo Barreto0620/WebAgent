@@ -1457,6 +1457,17 @@ export type Database = {
         Returns: { reason: string; total: number }[]
       }
       company_key: { Args: { p_name: string }; Returns: string }
+      entity_history: {
+        Args: { p_entity: string; p_entity_id: string; p_system: string }
+        Returns: {
+          action: string
+          actor_id: string | null
+          actor_name: string
+          created_at: string
+          id: number
+          metadata: Json
+        }[]
+      }
       lead_contact_conflict: {
         Args: { p_recipient: string }
         Returns: string
@@ -1472,6 +1483,10 @@ export type Database = {
         Returns: undefined
       }
       next_protocol: { Args: { p_system: string }; Returns: string }
+      people_names: {
+        Args: { p_ids: string[]; p_system: string }
+        Returns: { id: string; name: string }[]
+      }
       oncall_next: {
         Args: { p_system: string }
         Returns: {

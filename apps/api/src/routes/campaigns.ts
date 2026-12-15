@@ -6,6 +6,7 @@ import { z } from "zod";
 import { startCampaign } from "../services/campaigns";
 import { addLeads, leadSchema } from "../services/lead-import";
 import { wakeDispatcher } from "../queues";
+import { audit } from "../lib/audit";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
@@ -130,8 +131,9 @@ export async function campaignRoutes(app: FastifyInstance) {
     let started = false;
     if (b.start) {
       try {
-        await startCampaign(c.id);
+        const r = await startCampaign(c.id);
         started = true;
+        await audit({ systemId: b.systemId, actorId: user.id, action: "campaign.start", entity: "campaign", entityId: c.id, metadata: r });
       } catch (e) {
         return reply.code(201).send({ id: c.id, ...result, started, startError: e instanceof Error ? e.message : "Não iniciou" });
       }
@@ -149,6 +151,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     if (full?.kind !== "leads") throw badRequest("Esta campanha não é de planilha.");
     if (full.status === "canceled") throw badRequest("Campanha cancelada.");
     const result = await addLeads(c, leads, slugTag(full.name));
+    await audit({ systemId: c.system_id, actorId: user.id, action: "campaign.sync_leads", entity: "campaign", entityId: c.id, metadata: result });
     // Se já tinha terminado e entraram novos leads, volta para a fila do número
     if (result.added > 0 && full.status === "completed") {
       await db.from("campaigns").update({ status: "scheduled", finished_at: null }).eq("id", c.id);
