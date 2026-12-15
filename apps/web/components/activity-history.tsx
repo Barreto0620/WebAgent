@@ -41,6 +41,11 @@ function describe(e: HistoryEntry, timeZone: string): string {
       return "Retomou o lote";
     case "campaign.cancel":
       return "Cancelou o lote";
+    case "campaign.messages_edit": {
+      const n = num(m.count);
+      const what = typeof m.removed === "string" && /instagram/i.test(m.removed) ? "o link do Instagram" : "um trecho";
+      return `Retirou ${what} de ${plural(n, "mensagem pendente", "mensagens pendentes")}`;
+    }
     case "campaign.settings": {
       const parts = ["Alterou os ajustes de envio"];
       if (typeof m.name === "string" && m.name) parts.push(`renomeou para “${m.name}”`);
