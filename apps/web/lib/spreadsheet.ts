@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import ExcelJS from "exceljs";
 import { googleSheetsCsvUrl, parseCsv, tableToRows, type LeadRow } from "@webagent/shared";
+import { normalizeXlsx } from "./xlsx-normalize";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_ROWS = 5000;
@@ -79,7 +80,13 @@ function cellText(v: ExcelJS.CellValue): string {
 
 async function readXlsx(buffer: Buffer): Promise<string[][]> {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  try {
+    // Planilhas do openpyxl/.NET têm caminhos internos que o ExcelJS não entende: corrige antes de ler
+    await wb.xlsx.load((await normalizeXlsx(buffer)) as unknown as ArrayBuffer);
+  } catch (e) {
+    console.error("[planilha] falha ao ler .xlsx:", e instanceof Error ? e.message : e);
+    throw new Error("Não foi possível ler este arquivo .xlsx. Abra no Excel ou Google Planilhas, salve de novo como .xlsx (ou baixe como .csv) e envie outra vez.");
+  }
   // Primeira aba que tem dados de verdade (a planilha pode ter abas vazias)
   const sheet = wb.worksheets.find((ws) => ws.actualRowCount > 1) ?? wb.worksheets[0];
   if (!sheet) return [];
