@@ -222,6 +222,19 @@ async function sendItem(
     return { result: "skipped", checkedNumber: false };
   }
 
+  // Leads: nunca abordar duas vezes. Confere de novo na hora do envio (número e empresa), porque
+  // outro lote da fila pode ter falado com o mesmo lead depois da importação deste.
+  // Se a verificação falhar, o passo falha e tenta de novo em 1 minuto: na dúvida, não envia.
+  if (!isFollowup && c.kind === "leads") {
+    const { data: conflict, error: conflictError } = await db.rpc("lead_contact_conflict", { p_recipient: item.id });
+    if (conflictError) throw conflictError;
+    if (conflict) {
+      await db.from("campaign_recipients").update({ status: "skipped", error: conflict }).eq("id", item.id).eq("status", "pending");
+      await bump(c.id, "skipped");
+      return { result: "skipped", checkedNumber: false };
+    }
+  }
+
   // Leads: confere se o número tem WhatsApp antes da primeira mensagem
   let checkedNumber = false;
   if (!isFollowup && c.kind === "leads") {

@@ -102,7 +102,9 @@ export function SyncButton({ id }: { id: string }) {
         start(async () => {
           const r = await syncLeadCampaign(id);
           if (!r.ok) return void toast.error(r.error);
-          toast.success(r.data.added ? `${r.data.added} lead(s) novo(s) adicionado(s).` : "Nenhuma linha nova na planilha.");
+          const { added, alreadyContacted } = r.data;
+          const contacted = alreadyContacted ? ` ${alreadyContacted} pulado(s) por já terem sido contatados (mesmo número ou empresa).` : "";
+          toast.success(added ? `${added} lead(s) novo(s) adicionado(s).${contacted}` : "Nenhuma linha nova na planilha.");
           router.refresh();
         })
       }

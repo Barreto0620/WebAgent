@@ -15,6 +15,7 @@ export type LeadInput = z.infer<typeof leadSchema>;
 /**
  * Cria/atualiza os contatos e adiciona os leads à campanha.
  * Ignora telefones inválidos, repetidos e quem já pediu para não receber.
+ * Leads já abordados (mesmo número ou mesma empresa por outro número) entram como "Pulado", com o motivo.
  */
 export async function addLeads(campaign: { id: string; system_id: string }, leads: LeadInput[], tag: string) {
   const seen = new Set<string>();
@@ -84,8 +85,24 @@ export async function addLeads(campaign: { id: string; system_id: string }, lead
     added += rows.length;
   }
 
+  // Não aborda duas vezes: confere número e nome da empresa contra todo o histórico do sistema
+  const { data: contacted, error: dedupeError } = await db.rpc("campaign_skip_contacted", { p_campaign: campaign.id });
+  if (dedupeError) throw dedupeError;
+  const alreadyContacted = (contacted ?? []).reduce((sum, r) => sum + r.total, 0);
+
   const { count: total } = await db.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id);
   const { count: skipped } = await db.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id).eq("status", "skipped");
+  const { count: pending } = await db.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaign.id).eq("status", "pending");
   await db.from("campaigns").update({ total: total ?? 0, skipped: skipped ?? 0 }).eq("id", campaign.id);
-  return { added, invalid, duplicates: leads.length - invalid - valid.length, alreadyInCampaign: valid.length - fresh.length, optedOut };
+  return {
+    added,
+    /** Leads do lote que ainda vão receber (pendentes) */
+    pending: pending ?? 0,
+    invalid,
+    duplicates: leads.length - invalid - valid.length,
+    alreadyInCampaign: valid.length - fresh.length,
+    optedOut,
+    alreadyContacted,
+    contactedReasons: (contacted ?? []).map((r) => ({ reason: r.reason, count: r.total })),
+  };
 }

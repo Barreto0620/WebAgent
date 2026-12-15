@@ -143,6 +143,7 @@ export type Database = {
       campaign_recipients: {
         Row: {
           campaign_id: string
+          company_key: string | null
           contact_id: string
           error: string | null
           followups: NonNullable<Json>
@@ -165,6 +166,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           campaign_id: string
+          company_key?: never
           contact_id: string
           error?: string | null
           followups?: NonNullable<Json>
@@ -186,6 +188,7 @@ export type Database = {
         }
         Update: {
           campaign_id?: string
+          company_key?: never
           contact_id?: string
           error?: string | null
           followups?: NonNullable<Json>
@@ -1449,6 +1452,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      campaign_skip_contacted: {
+        Args: { p_campaign: string }
+        Returns: { reason: string; total: number }[]
+      }
+      company_key: { Args: { p_name: string }; Returns: string }
+      lead_contact_conflict: {
+        Args: { p_recipient: string }
+        Returns: string
+      }
       log_audit: {
         Args: {
           p_action: string

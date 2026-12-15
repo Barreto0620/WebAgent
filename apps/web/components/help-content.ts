@@ -83,6 +83,7 @@ export const HELP: Record<string, HelpEntry> = {
       "Escreva a mensagem e escolha data e hora de início.",
       "Acompanhe a fila: os lotes saem um de cada vez, com intervalo entre envios.",
       "Só recebe quem não pediu para sair (quem responde SAIR é removido sozinho).",
+      "Ninguém é abordado duas vezes: o lead é pulado se o número já recebeu outra campanha ou já conversou com vocês, ou se a mesma empresa já foi contatada por outro número. O motivo aparece na lista do lote.",
     ],
   },
   "/publicacoes": {

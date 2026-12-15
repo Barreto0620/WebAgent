@@ -121,9 +121,15 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName, queue }: { ti
       });
       if (!r.ok) return void toast.error(r.error);
       const d = r.data;
-      const extra = [d.invalid ? `${d.invalid} telefone(s) inválido(s)` : "", d.optedOut ? `${d.optedOut} já tinham pedido para não receber` : ""].filter(Boolean).join(", ");
+      const extra = [
+        d.invalid ? `${d.invalid} telefone(s) inválido(s)` : "",
+        d.optedOut ? `${d.optedOut} já tinham pedido para não receber` : "",
+        d.alreadyContacted ? `${d.alreadyContacted} já contatado(s) antes (mesmo número ou empresa)` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
       if (start && !d.started) toast.error(`Lote salvo como rascunho, mas não entrou na fila: ${d.startError}`);
-      else toast.success(`${d.added} leads ${start ? "na fila de envio" : "salvos em rascunho"}${extra ? ` (${extra})` : ""}.`);
+      else toast.success(`${d.pending} leads ${start ? "na fila de envio" : "salvos em rascunho"}${extra ? ` · pulados: ${extra}` : ""}.`);
       router.push(`/campanhas/${d.id}`);
     });
   }

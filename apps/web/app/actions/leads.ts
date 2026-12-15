@@ -52,10 +52,25 @@ export interface LeadCampaignInput {
   leads: ReturnType<typeof buildLeads>["leads"];
 }
 
-export async function createLeadCampaign(input: LeadCampaignInput): Promise<Result<{ id: string; added: number; invalid: number; optedOut: number; started: boolean; startError?: string }>> {
+/** Resultado da importação de leads (criação do lote ou atualização da planilha). */
+export interface LeadImportResult {
+  added: number;
+  /** Leads do lote que ainda vão receber */
+  pending: number;
+  invalid: number;
+  alreadyInCampaign: number;
+  optedOut: number;
+  /** Pulados por já terem sido abordados (mesmo número ou mesma empresa por outro número) */
+  alreadyContacted: number;
+  contactedReasons: { reason: string; count: number }[];
+}
+
+type CreatedLeadCampaign = LeadImportResult & { id: string; started: boolean; startError?: string };
+
+export async function createLeadCampaign(input: LeadCampaignInput): Promise<Result<CreatedLeadCampaign>> {
   try {
     const { active } = await guard();
-    const r = await apiFetch<{ id: string; added: number; invalid: number; optedOut: number; started: boolean; startError?: string }>("/campaigns/leads", {
+    const r = await apiFetch<CreatedLeadCampaign>("/campaigns/leads", {
       method: "POST",
       body: { ...input, systemId: active!.id, sourceUrl: input.sourceUrl || null },
     });
@@ -67,7 +82,7 @@ export async function createLeadCampaign(input: LeadCampaignInput): Promise<Resu
 }
 
 /** Relê o link da planilha e acrescenta só as linhas novas. */
-export async function syncLeadCampaign(campaignId: string): Promise<Result<{ added: number; alreadyInCampaign: number; invalid: number }>> {
+export async function syncLeadCampaign(campaignId: string): Promise<Result<LeadImportResult>> {
   try {
     const { supabase, active } = await guard();
     const { data: c } = await supabase.from("campaigns").select("id, kind, source_url, mapping").eq("id", campaignId).eq("system_id", active!.id).single();
@@ -75,7 +90,7 @@ export async function syncLeadCampaign(campaignId: string): Promise<Result<{ add
     const sheet = await parseFromLink(c.source_url);
     const { leads } = buildLeads(sheet.rows, c.mapping as unknown as LeadOptions, new Date(), active!.timezone);
     if (!leads.length) return { ok: false, error: "Nenhuma linha válida no link com o mapeamento desta campanha." };
-    const r = await apiFetch<{ added: number; alreadyInCampaign: number; invalid: number }>(`/campaigns/${c.id}/leads`, { method: "POST", body: { leads } });
+    const r = await apiFetch<LeadImportResult>(`/campaigns/${c.id}/leads`, { method: "POST", body: { leads } });
     revalidatePath(`/campanhas/${c.id}`);
     return { ok: true, data: r };
   } catch (e) {
