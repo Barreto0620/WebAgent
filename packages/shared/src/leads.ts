@@ -58,10 +58,111 @@ export function detectMapping(headers: string[]): LeadMapping {
   };
 }
 
-/** Substitui {{Coluna}} pelo valor da linha (nome da coluna sem acento, maiúsculas ou espaços). */
+/** Nota mínima (e quantidade mínima de avaliações) para citar a avaliação do Google na mensagem. */
+export const MIN_RATING = 4.5;
+export const MIN_REVIEWS = 5;
+
+interface NicheInfo {
+  /** Como a pessoa pesquisaria no Google ("clínica de estética") */
+  busca?: string;
+  /** Plural para "Ajudamos ___ a ..." */
+  segmento: string;
+  /** A dor que o BookWeb resolve para esse nicho */
+  dor: string;
+}
+
+/** Nicho → frase. A ordem importa: o primeiro padrão que bater vence. */
+const NICHES: [RegExp, NicheInfo][] = [
+  [/barbe/, { segmento: "barbearias", dor: "reduzir furos na agenda" }],
+  [/sal(a|o)o|cabele|hair/, { segmento: "salões de beleza", dor: "reduzir faltas" }],
+  [/fisio/, { segmento: "clínicas de fisioterapia", dor: "reduzir faltas nas sessões" }],
+  [/psicolog/, { segmento: "consultórios de psicologia", dor: "reduzir sessões desmarcadas" }],
+  [/odont|dentist/, { segmento: "consultórios odontológicos", dor: "reduzir faltas nas consultas" }],
+  [/nutri/, { segmento: "consultórios de nutrição", dor: "reduzir faltas nas consultas" }],
+  [/podolog/, { segmento: "clínicas de podologia", dor: "reduzir faltas" }],
+  [/veterin/, { segmento: "clínicas veterinárias", dor: "reduzir faltas nas consultas" }],
+  [/\bpet\b|petshop|tosa/, { segmento: "pet shops", dor: "reduzir horários vagos" }],
+  [/estetic/, { busca: "clínica de estética", segmento: "clínicas de estética", dor: "reduzir faltas" }],
+  [/unha|manicure|nail/, { segmento: "estúdios de unhas", dor: "reduzir faltas e horários vagos" }],
+  [/cilio|sobrancelha|lash|maquia/, { segmento: "estúdios de beleza", dor: "reduzir faltas e horários vagos" }],
+  [/tatu|tattoo|piercing/, { segmento: "estúdios de tatuagem", dor: "reduzir furos na agenda" }],
+  [/massag|\bspa\b/, { segmento: "espaços de massagem", dor: "reduzir faltas" }],
+  [/pilates|yoga|personal|academia|funcional/, { segmento: "estúdios", dor: "reduzir faltas nas aulas" }],
+];
+const GENERIC_NICHE: NicheInfo = { segmento: "negócios com agenda", dor: "reduzir faltas e horários vagos" };
+
+/** "4,8 (128)", "4.8 · 128 avaliações", "5 ⭐ 1.234" → { nota: 4.8, total: 128 } */
+export function parseRating(raw: string | null | undefined): { nota: number; total: number } | null {
+  const m = (raw ?? "").match(/([1-5](?:[.,]\d)?)\D+?(\d{1,3}(?:\.\d{3})+|\d+)/);
+  if (!m) return null;
+  const nota = Number(m[1]!.replace(",", "."));
+  const total = Number(m[2]!.replace(/\./g, ""));
+  return nota >= 1 && nota <= 5 && total > 0 ? { nota, total } : null;
+}
+
+/**
+ * Variáveis calculadas a partir da linha (além das colunas), para personalizar a abertura:
+ *  - {{avaliacao}} "4,8 ⭐ com 128 avaliações", {{nota}}, {{avaliacoes}}: só com nota ≥ 4,5 e 5+ avaliações
+ *    (coluna Google, Avaliações ou Nota);
+ *  - {{bairro}}: coluna Bairro ou "Bairro: X" nas observações; {{local}}: bairro, senão a cidade;
+ *  - {{busca}}, {{segmento}}, {{dor}}: a partir do nicho (com uma frase geral se o nicho não for conhecido).
+ * Uma coluna da planilha com o mesmo nome sempre vence.
+ */
+export function leadExtras(row: LeadRow): Record<string, string> {
+  const byKey = new Map(Object.entries(row).map(([k, v]) => [normalizeKey(k), (v ?? "").trim()]));
+  const first = (...keys: string[]) => keys.map((k) => byKey.get(k)).find((v) => v) ?? "";
+  const out: Record<string, string> = {};
+
+  const rating = parseRating(first("google", "avaliacoes", "avaliacao", "nota", "nota_google", "google_maps", "maps"));
+  if (rating && rating.nota >= MIN_RATING && rating.total >= MIN_REVIEWS) {
+    out.nota = rating.nota.toFixed(1).replace(".", ",");
+    out.avaliacoes = rating.total.toLocaleString("pt-BR");
+    out.avaliacao = `${out.nota} ⭐ com ${out.avaliacoes} ${rating.total === 1 ? "avaliação" : "avaliações"}`;
+  }
+
+  const notes = first("obs", "observacao", "observacoes", "notas");
+  const bairro = first("bairro") || (notes.match(/bairro\s*:\s*([^.;\n|]+)/i)?.[1]?.trim() ?? "");
+  if (bairro) out.bairro = bairro;
+  const local = bairro || first("cidade", "municipio");
+  if (local) out.local = local;
+
+  const nicho = first("nicho", "segmento", "ramo", "categoria");
+  if (nicho) {
+    const key = normalizeKey(nicho).replace(/_/g, " ");
+    const info = NICHES.find(([re]) => re.test(key))?.[1] ?? GENERIC_NICHE;
+    out.busca = info.busca ?? nicho.toLowerCase();
+    out.segmento = info.segmento;
+    out.dor = info.dor;
+  } else {
+    out.segmento = GENERIC_NICHE.segmento;
+    out.dor = GENERIC_NICHE.dor;
+  }
+
+  // Coluna real com o mesmo nome vence a variável calculada
+  for (const k of Object.keys(out)) if (byKey.get(k)) delete out[k];
+  return out;
+}
+
+const VAR = /\{\{\s*([^}]+?)\s*\}\}/g;
+
+/**
+ * Substitui {{Coluna}} pelo valor da linha (nome da coluna sem acento, maiúsculas ou espaços)
+ * e pelas variáveis calculadas (leadExtras).
+ * Trechos entre [[ ]] são opcionais: saem inteiros quando falta algum dado de dentro deles.
+ */
 export function renderRow(template: string, row: LeadRow): string {
-  const byKey = new Map(Object.entries(row).map(([k, v]) => [normalizeKey(k), v]));
-  return template.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (_, key: string) => byKey.get(normalizeKey(key)) ?? "");
+  const byKey = new Map(Object.entries(row).map(([k, v]) => [normalizeKey(k), v ?? ""]));
+  for (const [k, v] of Object.entries(leadExtras(row))) if (!byKey.get(k)) byKey.set(k, v);
+  const value = (key: string) => (byKey.get(normalizeKey(key)) ?? "").trim();
+
+  const withOptional = template.replace(/\[\[([\s\S]*?)\]\]/g, (_, block: string) => {
+    const keys = [...block.matchAll(VAR)].map((m) => m[1]!);
+    return keys.some((k) => !value(k)) ? "" : block;
+  });
+  return withOptional
+    .replace(VAR, (_, key: string) => value(key))
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 /**

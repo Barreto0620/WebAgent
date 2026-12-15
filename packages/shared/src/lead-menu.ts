@@ -81,14 +81,18 @@ export function matchOption(menu: Menu, text: string | null | undefined, vars: R
   });
 }
 
-/** Modelo de abertura recomendado para prospecção (colunas da planilha entre {{ }}). */
+/**
+ * Modelo de abertura recomendado para prospecção.
+ * {{Coluna}} = coluna da planilha; {{busca}}, {{local}}, {{avaliacao}}, {{segmento}}, {{dor}} = calculadas (leadExtras).
+ * [[ ]] = trecho opcional (sai se faltar o dado, ex.: lead sem nota boa no Google).
+ */
 export const OPENER_TEMPLATE = [
   "Olá! Tudo bem? 👋",
   "Falo com a equipe da *{{Negócio}}*?",
   "",
-  "Sou da *WebCash*, criadora do *BookWeb*. Encontrei vocês no Google pesquisando por *{{Nicho}}* em {{Cidade}} e gostei muito das avaliações. Parabéns pelo trabalho! 👏",
+  "Sou da *WebCash*, criadora do *BookWeb*. Estava procurando *{{busca}}[[ em {{local}}]]* no Google e encontrei vocês.[[ Parabéns pelas avaliações: *{{avaliacao}}*, um trabalho muito bem reconhecido! 👏]]",
   "",
-  "O BookWeb ajuda a *reduzir faltas e horários vagos*:",
+  "Ajudamos {{segmento}} a *{{dor}}*:",
   "✅ Confirma cada horário pelo WhatsApp de vocês",
   "✅ Lembra o cliente antes do atendimento",
   "✅ Permite remarcar em um toque",

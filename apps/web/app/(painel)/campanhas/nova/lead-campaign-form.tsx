@@ -32,13 +32,11 @@ function Select({ id, label, value, onChange, options, allowEmpty = true, hint }
 
 /** Modelo de abertura recomendado, adaptado às colunas que a planilha tem. */
 function recommendedTemplate(headers: string[], nameCol: string | null) {
-  const find = (...keys: string[]) => headers.find((h) => keys.includes(normalizeKey(h))) ?? null;
-  const nicho = find("nicho", "segmento", "ramo", "categoria");
-  const cidade = find("cidade", "municipio");
+  const has = (...keys: string[]) => headers.some((h) => keys.includes(normalizeKey(h)));
   let t = OPENER_TEMPLATE;
   t = nameCol ? t.replace("{{Negócio}}", `{{${nameCol}}}`) : t.replace("Falo com a equipe da *{{Negócio}}*?", "Falo com o responsável pela agenda?");
-  if (nicho && cidade) t = t.replace("{{Nicho}}", `{{${nicho}}}`).replace("{{Cidade}}", `{{${cidade}}}`);
-  else t = t.replace(" pesquisando por *{{Nicho}}* em {{Cidade}}", "");
+  // Sem coluna de nicho não dá para dizer o que foi pesquisado
+  if (!has("nicho", "segmento", "ramo", "categoria")) t = t.replace("Estava procurando *{{busca}}[[ em {{local}}]]* no Google e encontrei vocês.", "Encontrei vocês no Google.");
   return t;
 }
 
@@ -203,7 +201,7 @@ export function LeadCampaignForm({ timezone, leadMenu, systemName, queue }: { ti
                   <Select id="m-msg" label="Coluna da 1ª mensagem" value={opts.message} onChange={(v) => setOpts({ ...opts, message: v })} options={sheet.headers} />
                 </div>
               ) : (
-                <Field label="Texto" htmlFor="m-tpl" hint={`Use o nome de qualquer coluna entre chaves, ex.: {{${sheet.headers[0]}}}. *asteriscos* = negrito no WhatsApp.`}>
+                <Field label="Texto" htmlFor="m-tpl" hint={`Use o nome de qualquer coluna entre chaves, ex.: {{${sheet.headers[0]}}}. Prontas: {{avaliacao}} (nota do Google, só se for 4,5 ou mais), {{local}} (bairro ou cidade), {{segmento}} e {{dor}} (pelo nicho). [[trecho]] sai inteiro se faltar o dado. *asteriscos* = negrito no WhatsApp.`}>
                   <Textarea id="m-tpl" value={opts.template} onChange={(e) => setOpts({ ...opts, template: e.target.value })} rows={12} maxLength={3000} />
                 </Field>
               )}
