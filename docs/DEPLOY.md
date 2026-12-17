@@ -89,7 +89,13 @@ O painel pode ser instalado como aplicativo (Android, iPhone e computador) e avi
 - chega mensagem na **Fila** (sem atendente): analistas ativos no **Plantão** (com conta vinculada) e quem deixou “Minhas conversas + Fila”;
 - o robô passa um lead para humano ou alguém transfere a conversa.
 
-Configuração (uma vez):
+Configuração automática (recomendada), no Terminal da VPS, depois do merge na `main` e do workflow de imagens concluído:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Barreto0620/WebAgent/main/infra/scripts/ativar-notificacoes.sh | bash
+```
+
+O script faz backup, gera as chaves na própria VPS (só na primeira vez), atualiza e confere tudo. Passo a passo manual equivalente:
 
 1. Aplique a migração `supabase/migrations/20261217000100_web_push.sql` no Supabase (SQL Editor ou `supabase db push`).
 2. Gere as chaves (em qualquer computador com Node):
