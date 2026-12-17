@@ -18,6 +18,8 @@ import {
   Send,
   StickyNote,
   UserRoundCheck,
+  X,
+  Zap,
 } from "lucide-react";
 import { firstName, maskPhone, renderTemplate } from "@webagent/shared";
 import { getBrowserClient } from "@/lib/supabase/client";
@@ -35,6 +37,8 @@ import {
   sendMessage,
   setConversationStatus,
 } from "@/app/actions/inbox";
+import { clearConversationNotifications } from "@/components/pwa/pwa-provider";
+import { useVisualViewportVars } from "@/lib/use-visual-viewport";
 import { ContactPanel } from "./contact-panel";
 import { DISCARD_REASONS, MESSAGE_SELECT, contactName, statusOf, type InboxConversation, type InboxMessage, type QuickReply, type TeamMember } from "./types";
 
@@ -126,10 +130,14 @@ export function Chat({
     };
   }, [supabase, c.contact.id]);
 
-  // Zera não lidas ao abrir
+  // Zera não lidas ao abrir (e tira as notificações dessa conversa do celular)
   useEffect(() => {
     if (c.unread_count > 0) void markRead(c.id);
+    clearConversationNotifications(c.id);
   }, [c.id, c.unread_count]);
+
+  // Celular: o chat acompanha a altura visível (teclado aberto/fechado)
+  useVisualViewportVars();
 
   useLayoutEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -161,11 +169,11 @@ export function Chat({
   const memberName = (id: string | null) => team.find((t) => t.id === id)?.name ?? null;
 
   return (
-    <div className="flex h-full min-w-0">
+    <div className="flex h-full w-full min-w-0">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Cabeçalho */}
-        <header className="flex items-center gap-2 border-b border-line bg-surface px-3 py-2.5 sm:px-4">
-          <button onClick={onBack} className="grid size-9 place-items-center rounded-lg hover:bg-surface-2 md:hidden" aria-label="Voltar para a lista">
+        <header className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-2 py-2.5 max-md:pt-[calc(0.625rem+env(safe-area-inset-top))] sm:px-4">
+          <button onClick={onBack} className="-ml-0.5 grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 active:bg-surface-2 md:hidden" aria-label="Voltar para a lista">
             <ArrowLeft className="size-5" />
           </button>
           <button onClick={() => setPanel((p) => !p)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label="Ver dados do contato">
@@ -188,7 +196,7 @@ export function Chat({
         </header>
 
         {/* Ações */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface/60 px-3 py-2 sm:px-4">
+        <div className="scroll-x-quiet flex shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-surface/60 px-3 py-2 sm:flex-wrap sm:overflow-visible sm:px-4 [&>*]:shrink-0">
           {resolved ? (
             <>
               <Button size="sm" variant="secondary" loading={pending} onClick={() => act(() => reopenConversation(c.id), "Conversa reaberta.")}>
@@ -208,15 +216,24 @@ export function Chat({
                 </Button>
               )}
               <div className="relative">
-                <Button size="sm" variant="secondary" onClick={() => setTransferOpen((o) => !o)} aria-expanded={transferOpen}>
-                  <UserRoundCheck className="size-4" /> Transferir <ChevronDown className="size-3.5" />
+                <Button size="sm" variant="secondary" onClick={() => setTransferOpen((o) => !o)} aria-expanded={transferOpen} aria-label="Transferir conversa" title="Transferir">
+                  <UserRoundCheck className="size-4" /> <span className="hidden sm:inline">Transferir</span> <ChevronDown className="hidden size-3.5 sm:block" />
                 </Button>
                 {transferOpen && (
-                  <ul className="absolute top-full left-0 z-20 mt-1 max-h-64 w-56 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-xl">
+                  <>
+                  {/* Celular: lista sobe de baixo (bottom sheet); computador: menu suspenso */}
+                  <button className="fixed inset-0 z-[55] bg-black/50 sm:hidden" aria-label="Fechar" onClick={() => setTransferOpen(false)} />
+                  <ul className="animate-in-up fixed inset-x-0 bottom-0 z-[56] max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-0 sm:z-20 sm:mt-1 sm:max-h-64 sm:w-56 sm:animate-none sm:rounded-xl sm:p-1 sm:pb-1 sm:shadow-xl">
+                    <li className="flex items-center justify-between px-2.5 pt-1 pb-2 sm:hidden">
+                      <span className="text-sm font-bold">Transferir para</span>
+                      <button onClick={() => setTransferOpen(false)} className="grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2" aria-label="Fechar">
+                        <X className="size-4" />
+                      </button>
+                    </li>
                     {team.filter((t) => t.id !== c.assignee_id).map((t) => (
                       <li key={t.id}>
                         <button
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-surface-2"
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-3 text-left text-sm hover:bg-surface-2 sm:py-2"
                           onClick={() => {
                             setTransferOpen(false);
                             act(() => assignConversation(c.id, t.id), `Transferida para ${t.name.split(" ")[0]}.`);
@@ -229,11 +246,12 @@ export function Chat({
                     ))}
                     {team.length <= 1 && <li className="px-2.5 py-2 text-xs text-muted">Só você neste sistema. Adicione pessoas em Equipe.</li>}
                   </ul>
+                  </>
                 )}
               </div>
               {c.status !== "pending" ? (
-                <Button size="sm" variant="ghost" loading={pending} onClick={() => act(() => setConversationStatus(c.id, "pending"), "Marcada como pendente.")} title="Aguardando retorno do cliente">
-                  <PauseCircle className="size-4" /> Pendente
+                <Button size="sm" variant="ghost" loading={pending} onClick={() => act(() => setConversationStatus(c.id, "pending"), "Marcada como pendente.")} title="Aguardando retorno do cliente" aria-label="Marcar como pendente">
+                  <PauseCircle className="size-4" /> <span className="hidden sm:inline">Pendente</span>
                 </Button>
               ) : (
                 <Button size="sm" variant="ghost" loading={pending} onClick={() => act(() => setConversationStatus(c.id, "open"))}>
@@ -291,7 +309,7 @@ export function Chat({
         )}
 
         {/* Mensagens */}
-        <div className="grid-bg flex-1 overflow-y-auto bg-bg px-3 py-4 sm:px-6" aria-live="polite">
+        <div className="grid-bg min-h-0 flex-1 overflow-y-auto overscroll-contain bg-bg px-3 py-4 sm:px-6" aria-live="polite">
           {loading ? (
             <p className="py-10 text-center text-sm text-muted">Carregando mensagens…</p>
           ) : (
@@ -319,7 +337,7 @@ export function Chat({
       </div>
 
       {panel && (
-        <aside className="fixed inset-0 z-40 bg-bg xl:static xl:z-auto xl:w-[320px] xl:shrink-0 xl:border-l xl:border-line">
+        <aside className="fixed inset-0 z-[60] overflow-y-auto bg-bg xl:static xl:z-auto xl:w-[320px] xl:shrink-0 xl:border-l xl:border-line">
           <ContactPanel contact={c.contact} systemId={system.id} currentConversationId={c.id} onClose={() => setPanel(false)} onSaved={onChanged} />
         </aside>
       )}
@@ -475,6 +493,11 @@ function Composer({
   const [qrIndex, setQrIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const draftKey = `wa-draft-${conversation.id}`;
+  // Celular (tela de toque): Enter quebra linha e o botão envia, como no WhatsApp
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
 
   // Rascunho por conversa (só neste navegador)
   useEffect(() => {
@@ -536,7 +559,7 @@ function Composer({
   }
 
   return (
-    <div className="relative border-t border-line bg-surface px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] sm:px-4">
+    <div className="composer-safe relative shrink-0 border-t border-line bg-surface px-2 pt-2 pb-[max(8px,env(safe-area-inset-bottom))] sm:px-4">
       {matches.length > 0 && (
         <ul role="listbox" aria-label="Respostas rápidas" className="absolute bottom-full left-3 z-20 mb-2 w-[min(420px,calc(100%-24px))] overflow-hidden rounded-xl border border-line bg-surface shadow-xl">
           {matches.map((q, i) => (
@@ -585,9 +608,24 @@ function Composer({
         <button onClick={() => setNote(true)} className={cn("flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold", note ? "bg-gold/15 text-gold" : "text-muted hover:text-fg")}>
           <StickyNote className="size-3.5" /> Nota interna
         </button>
-        {quickReplies.length > 0 && !note && <span className="ml-auto self-center text-muted">Digite <kbd className="rounded border border-line px-1 font-mono">/</kbd> para respostas rápidas</span>}
+        {quickReplies.length > 0 && !note && (
+          <>
+            <span className="ml-auto hidden self-center text-muted sm:inline">Digite <kbd className="rounded border border-line px-1 font-mono">/</kbd> para respostas rápidas</span>
+            <button
+              type="button"
+              onClick={() => {
+                setText("/");
+                setQrIndex(0);
+                requestAnimationFrame(() => ref.current?.focus());
+              }}
+              className="ml-auto flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold text-muted hover:text-fg sm:hidden"
+            >
+              <Zap className="size-3.5 text-primary" aria-hidden /> Respostas
+            </button>
+          </>
+        )}
       </div>
-      <div className={cn("flex items-end gap-2 rounded-xl border bg-bg p-1.5", note ? "border-gold/50" : "border-line focus-within:border-primary")}>
+      <div className={cn("flex items-end gap-2 rounded-2xl border bg-bg p-1.5 sm:rounded-xl", note ? "border-gold/50" : "border-line focus-within:border-primary")}>
         <textarea
           ref={ref}
           value={text}
@@ -601,18 +639,29 @@ function Composer({
               if (e.key === "ArrowUp") return e.preventDefault(), setQrIndex((i) => (i - 1 + matches.length) % matches.length);
               if (e.key === "Enter" || e.key === "Tab") return e.preventDefault(), applyQuickReply(matches[qrIndex]!);
             }
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            if (e.key === "Enter" && !e.shiftKey && !touch && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void submit();
             }
           }}
           rows={1}
           maxLength={4096}
-          placeholder={note ? "Nota visível só para a equipe" : "Mensagem para o cliente (Enter envia, Shift+Enter quebra linha)"}
+          enterKeyHint={touch ? "enter" : "send"}
+          autoCapitalize="sentences"
+          placeholder={note ? "Nota visível só para a equipe" : touch ? "Mensagem" : "Mensagem para o cliente (Enter envia, Shift+Enter quebra linha)"}
           aria-label={note ? "Nota interna" : "Mensagem"}
-          className="max-h-[180px] min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] leading-relaxed placeholder:text-muted/70 focus:outline-none"
+          className="max-h-[180px] min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-[14px] leading-relaxed placeholder:text-muted/70 focus:outline-none focus-visible:outline-none"
         />
-        <Button size="icon" onClick={() => void submit()} loading={sending} disabled={!text.trim()} aria-label={note ? "Salvar nota" : "Enviar mensagem"} className={cn("shrink-0", note && "bg-gold text-black hover:bg-gold/90")}>
+        <Button
+          size="icon"
+          // Mantém o teclado aberto ao tocar em enviar (o foco não sai do campo)
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void submit()}
+          loading={sending}
+          disabled={!text.trim()}
+          aria-label={note ? "Salvar nota" : "Enviar mensagem"}
+          className={cn("shrink-0 max-sm:size-10 max-sm:rounded-full", note && "bg-gold text-black hover:bg-gold/90")}
+        >
           {!sending && (note ? <StickyNote className="size-4" /> : <Send className="size-4" />)}
         </Button>
       </div>

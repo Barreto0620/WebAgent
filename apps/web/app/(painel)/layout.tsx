@@ -43,6 +43,8 @@ export default async function PainelLayout({ children }: { children: React.React
       queued={queued}
       status={status}
       user={{ name: profile?.full_name || user.email, email: user.email, avatar: profile?.avatar_url ?? null, theme: profile?.theme ?? "dark" }}
+      // Lida em tempo de execução (não entra no build): a mesma imagem serve com ou sem push
+      vapidKey={process.env.VAPID_PUBLIC_KEY?.trim() || null}
     >
       {children}
     </AppShell>

@@ -95,6 +95,36 @@ export async function ensureDispatcher(systemId: string) {
   if (!job) await campaignsQueue.add("dispatch", { systemId }, { jobId: dispatchJobId(systemId) });
 }
 
+/** Notificações no celular (Web Push): rápidas, várias em paralelo, sem passar pela fila do WhatsApp. */
+export interface PushJob {
+  kind: "message" | "handoff" | "transfer" | "test";
+  conversationId?: string;
+  /** Prévia já pronta (mensagem recebida) */
+  preview?: string;
+  /** Só para esta pessoa (transferência, teste) */
+  targetUserId?: string;
+  /** Quem fez a ação: não recebe o próprio aviso */
+  actorId?: string;
+  /** Nome de quem transferiu */
+  byName?: string;
+  /** Teste: nome do sistema para o texto */
+  systemName?: string;
+}
+
+export const pushQueue = new Queue<PushJob>("push", {
+  connection,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: "exponential", delay: 3_000 },
+    removeOnComplete: { age: 3_600, count: 2_000 },
+    removeOnFail: { age: 86_400 },
+  },
+});
+
+export async function enqueuePush(job: PushJob, jobId?: string) {
+  await pushQueue.add(job.kind, job, jobId ? { jobId } : undefined);
+}
+
 export const publishingQueue = new Queue<{ postId: string }>("publishing", {
   connection,
   defaultJobOptions: { attempts: 1, removeOnComplete: 500, removeOnFail: 500 },

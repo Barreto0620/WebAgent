@@ -1150,6 +1150,46 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          device: string
+          endpoint: string
+          failures: number
+          id: string
+          last_success_at: string | null
+          p256dh: string
+          scope: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          device?: string
+          endpoint: string
+          failures?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh: string
+          scope?: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          device?: string
+          endpoint?: string
+          failures?: number
+          id?: string
+          last_success_at?: string | null
+          p256dh?: string
+          scope?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       quick_replies: {
         Row: {
           body: string
@@ -1456,7 +1496,18 @@ export type Database = {
         Args: { p_campaign: string }
         Returns: { reason: string; total: number }[]
       }
+      claim_push_subscription: {
+        Args: {
+          p_auth: string
+          p_device: string
+          p_endpoint: string
+          p_p256dh: string
+          p_scope?: string
+        }
+        Returns: string
+      }
       company_key: { Args: { p_name: string }; Returns: string }
+      push_subscription_failed: { Args: { p_id: string }; Returns: undefined }
       entity_history: {
         Args: { p_entity: string; p_entity_id: string; p_system: string }
         Returns: {

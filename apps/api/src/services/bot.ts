@@ -6,6 +6,8 @@ import { queueText } from "./outbound";
 import type { SystemContext } from "./automations";
 import { onLeadNoInterest } from "./campaigns";
 import { notifyOnCall } from "./oncall";
+import { queuePush } from "./push";
+import { pushPreview } from "@webagent/shared";
 import type { OnCallReason } from "@webagent/shared";
 
 export interface BotState {
@@ -62,6 +64,8 @@ async function handoff(ctx: SystemContext, conversationId: string, contactId: st
   const { data: c } = await db.from("contacts").select("tags").eq("id", contactId).single();
   if (c && !c.tags.includes("lead-quente")) await db.from("contacts").update({ tags: [...c.tags, "lead-quente"] }).eq("id", contactId);
   await notifyOnCall({ systemId: ctx.id, systemName: ctx.name, conversationId, ...info }, log);
+  // Celular: o analista que recebeu o lead (ou a Fila, se ninguém foi designado)
+  await queuePush({ kind: "handoff", conversationId, preview: info.lastMessage ? pushPreview("text", info.lastMessage) : "Lead aguardando atendimento" }, log);
 }
 
 /**
@@ -82,6 +86,7 @@ export async function handleBotReply(
     // Menu desligado ou removido: a conversa vai para a fila humana e o plantão é avisado
     await db.from("conversations").update({ status: "queued", bot_state: null }).eq("id", conversation.id);
     await notifyOnCall({ systemId: ctx.id, systemName: ctx.name, conversationId: conversation.id, reason: "menu_off", lastMessage: msg.body }, log);
+    await queuePush({ kind: "handoff", conversationId: conversation.id, preview: pushPreview(msg.type, msg.body) }, log);
     return false;
   }
   const vars = botVars(ctx.name, contact.name ?? contact.push_name);

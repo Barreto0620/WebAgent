@@ -139,3 +139,83 @@ h3 {
 .scroll-quiet::-webkit-scrollbar {
   display: none;
 }
+
+/* ------------------------------------------------------------------ *
+ * Celular e app instalado (PWA)
+ * ------------------------------------------------------------------ */
+
+/* Toque sem atraso e sem o "flash" azul do Android */
+a,
+button,
+[role="button"],
+label {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* iPhone dá zoom em campos com fonte menor que 16px: em telas de toque, 16px no mínimo */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* App instalado: sem "elástico" ao rolar além do fim e sem seleção acidental na navegação */
+html[data-standalone="true"] body {
+  overscroll-behavior-y: none;
+}
+nav a,
+nav button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Rola na horizontal sem mostrar barra (barras de ações no celular) */
+.scroll-x-quiet {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-x-quiet::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes wa-in-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+@keyframes wa-in-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes wa-in-right {
+  from { transform: translateX(18%); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.animate-in-left {
+  animation: wa-in-left 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.animate-in-up {
+  animation: wa-in-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Abrir conversa no celular: desliza da direita, como no WhatsApp */
+@media (max-width: 767px) {
+  .animate-chat-in {
+    animation: wa-in-right 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/* Conversa aberta no celular: tela cheia na altura visível (desconta o teclado no iPhone) */
+@media (max-width: 767px) {
+  .chat-mobile {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--vvt, 0px);
+    height: var(--vvh, 100dvh);
+    z-index: 50;
+  }
+}
+html[data-keyboard="true"] .composer-safe {
+  padding-bottom: 8px;
+}

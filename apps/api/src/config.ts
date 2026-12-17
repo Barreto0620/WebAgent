@@ -31,6 +31,15 @@ const schema = z.object({
   TIKTOK_CLIENT_KEY: z.string().optional(),
   TIKTOK_CLIENT_SECRET: z.string().optional(),
 
+  /**
+   * Notificações no celular (Web Push). Gere o par com: npx web-push generate-vapid-keys
+   * Sem as duas chaves, os avisos no celular ficam desligados (o resto funciona normalmente).
+   */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  /** Contato do responsável exigido pelo protocolo (mailto: ou https://). Padrão: PUBLIC_APP_URL. */
+  VAPID_SUBJECT: z.string().optional(),
+
   /** Intervalo mínimo entre envios do mesmo worker (ms) para proteger o número. */
   SEND_MIN_INTERVAL_MS: z.coerce.number().int().min(300).default(1200),
 });

@@ -2,13 +2,14 @@ import { Worker, type Job } from "bullmq";
 import type { FastifyBaseLogger } from "fastify";
 import { config } from "./config";
 import { createRedis } from "./lib/redis";
-import { consumeWake, maintenanceQueue, scheduleDispatch, type CampaignJob, type OutboundJob } from "./queues";
+import { consumeWake, maintenanceQueue, scheduleDispatch, type CampaignJob, type OutboundJob, type PushJob } from "./queues";
 import { deliverMessage } from "./services/outbound";
 import { deliverAlert } from "./services/oncall";
 import { runHeartbeat } from "./jobs/heartbeat";
 import { runRetention } from "./jobs/retention";
 import { dispatch, legacyTick, sweepDispatchers } from "./services/campaigns";
 import { publishPost } from "./services/publishing";
+import { deliverPush } from "./services/push";
 
 export async function startWorkers(log: FastifyBaseLogger) {
   // Envio: 1 mensagem por vez, com intervalo mínimo entre envios (protege o número contra bloqueio)
@@ -71,6 +72,10 @@ export async function startWorkers(log: FastifyBaseLogger) {
   });
   publishing.on("failed", (job, err) => log.error({ post: job?.data.postId, err: err.message }, "publicação falhou"));
 
+  // Notificações no celular: independentes da fila do WhatsApp (não esperam o intervalo de proteção)
+  const push = new Worker<PushJob>("push", async (job) => deliverPush(job.data, log), { connection: createRedis(), concurrency: 8 });
+  push.on("failed", (job, err) => log.warn({ kind: job?.data.kind, conversation: job?.data.conversationId, err: err.message }, "notificação no celular falhou"));
+
   // Agenda repetida (idempotente: o BullMQ substitui o agendador com o mesmo id)
   await maintenanceQueue.upsertJobScheduler(
     "heartbeat",
@@ -87,6 +92,6 @@ export async function startWorkers(log: FastifyBaseLogger) {
   await maintenanceQueue.add("heartbeat", {}, { jobId: `heartbeat-boot-${new Date().toISOString().slice(0, 13)}` });
 
   return async () => {
-    await Promise.all([outbound.close(), maintenance.close(), campaigns.close(), publishing.close()]);
+    await Promise.all([outbound.close(), maintenance.close(), campaigns.close(), publishing.close(), push.close()]);
   };
 }

@@ -62,6 +62,10 @@ export async function assignConversation(conversationId: string, assigneeId: str
       .single();
     if (error) throw new Error("Não foi possível atribuir a conversa.");
     await audit(data.system_id, target === userId ? "conversation.assume" : "conversation.transfer", "conversation", conversationId, { to: target });
+    // Avisa no celular quem recebeu a conversa (sem travar a transferência se a API falhar)
+    if (target !== userId) {
+      await apiFetch("/push/transfer", { method: "POST", body: { conversationId } }).catch((err) => console.error("[push] transferência:", err));
+    }
   });
 }
 
