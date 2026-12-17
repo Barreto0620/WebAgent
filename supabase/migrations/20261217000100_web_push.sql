@@ -96,14 +96,18 @@ grant execute on function public.claim_push_subscription(text, text, text, text,
  */
 create or replace function public.push_subscription_failed(p_id uuid)
 returns void
-language sql
+language plpgsql
 security invoker
 set search_path = ''
 as $$
-  with bumped as (
-    update public.push_subscriptions set failures = failures + 1 where id = p_id returning id, failures
-  )
-  delete from public.push_subscriptions s using bumped b where s.id = b.id and b.failures >= 20;
+declare
+  v_failures int;
+begin
+  update public.push_subscriptions set failures = failures + 1 where id = p_id returning failures into v_failures;
+  if v_failures >= 20 then
+    delete from public.push_subscriptions where id = p_id;
+  end if;
+end;
 $$;
 revoke execute on function public.push_subscription_failed(uuid) from public, anon, authenticated;
 grant execute on function public.push_subscription_failed(uuid) to service_role;
