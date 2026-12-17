@@ -81,6 +81,29 @@ O certificado HTTPS é emitido sozinho pelo Caddy quando o DNS já aponta para a
 3. Supabase → Authentication → URL Configuration → Site URL `https://webagent.bookweb.tech` e Redirect URL `https://webagent.bookweb.tech/auth/callback`.
 4. Entre no painel → **Canais** → crie o canal e conecte o número por QR Code ou código de pareamento.
 
+## 5. Notificações no celular (PWA)
+
+O painel pode ser instalado como aplicativo (Android, iPhone e computador) e avisa no celular, como o WhatsApp, quando:
+
+- chega mensagem numa conversa atribuída à pessoa;
+- chega mensagem na **Fila** (sem atendente): analistas ativos no **Plantão** (com conta vinculada) e quem deixou “Minhas conversas + Fila”;
+- o robô passa um lead para humano ou alguém transfere a conversa.
+
+Configuração (uma vez):
+
+1. Aplique a migração `supabase/migrations/20261217000100_web_push.sql` no Supabase (SQL Editor ou `supabase db push`).
+2. Gere as chaves (em qualquer computador com Node):
+
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+
+3. Cole no `.env` da VPS `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY` (a privada nunca sai do servidor) e rode `docker compose up -d`.
+4. Cada pessoa abre **Configurações → Notificações no celular** em cada aparelho e ativa. No **iPhone** (iOS 16.4+), antes instale pelo Safari: Compartilhar → *Adicionar à Tela de Início* — a Apple só libera notificações para o app instalado.
+
+> Não troque as chaves depois: os aparelhos já ativados param de receber até a pessoa reativar.
+> O conteúdo do aviso vai cifrado de ponta a ponta até o aparelho (padrão Web Push); o serviço de push do Google/Apple/Mozilla não consegue lê-lo.
+
 ## Atualizar
 
 ```bash

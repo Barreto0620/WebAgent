@@ -17,6 +17,8 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://webagent-api:3001
+      # Notificações no celular: só a chave PÚBLICA vai para o painel
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
     depends_on:
       webagent-api: { condition: service_healthy }
     networks:
@@ -50,6 +52,10 @@ services:
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       TIKTOK_CLIENT_KEY: ${TIKTOK_CLIENT_KEY:-}
       TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+      # Notificações no celular (Web Push). Sem as chaves, ficam desligadas.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
     depends_on:
       webagent-redis: { condition: service_healthy }
       webagent-evolution: { condition: service_started }

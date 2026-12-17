@@ -1,11 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, Inbox as InboxIcon, Search } from "lucide-react";
+import { Inbox as InboxIcon, Search } from "lucide-react";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { cn, initials, timeAgo } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { HELP } from "@/components/help-content";
+import { usePwa } from "@/components/pwa/pwa-provider";
+import { playChime } from "@/lib/sound";
 import { Chat } from "./chat";
 import { CONVERSATION_SELECT, contactLabel, contactName, statusOf, type InboxConversation, type QuickReply, type TeamMember } from "./types";
 
@@ -18,10 +20,10 @@ const EMPTY: Record<Filter, { title: string; text: string }> = {
   resolved: { title: "Nenhuma conversa resolvida", text: "Conversas encerradas ficam guardadas aqui, com o protocolo." },
 };
 
-const FILTERS: { id: Filter; label: string }[] = [
+const FILTERS: { id: Filter; label: string; hint?: string }[] = [
   { id: "queue", label: "Fila" },
   { id: "mine", label: "Meus" },
-  { id: "open", label: "Todos abertos" },
+  { id: "open", label: "Abertos", hint: "Todas as conversas em andamento da equipe" },
   { id: "resolved", label: "Resolvidas" },
 ];
 
@@ -48,6 +50,12 @@ export function Inbox({
   const [selected, setSelected] = useState<InboxConversation | null>(null);
   const [counts, setCounts] = useState({ queue: 0, mine: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Com notificações ativas neste aparelho, o aviso vem pelo push (sem bipe duplicado)
+  const { push } = usePwa();
+  const pushOn = useRef(push === "on");
+  useEffect(() => {
+    pushOn.current = push === "on";
+  }, [push]);
 
   const load = useCallback(async () => {
     let query = supabase.from("conversations").select(CONVERSATION_SELECT).eq("system_id", system.id);
@@ -109,7 +117,7 @@ export function Inbox({
           }, 250);
           const row = payload.new as { status?: string; id?: string } | undefined;
           // Aviso quando entra alguém na fila (nova conversa ou lead que o robô passou para atendente)
-          if (row?.status === "queued" && (payload.eventType === "INSERT" || (row as { unread_count?: number }).unread_count === 1)) notifyNew();
+          if (!pushOn.current && row?.status === "queued" && (payload.eventType === "INSERT" || (row as { unread_count?: number }).unread_count === 1)) notifyNew();
         })
         .subscribe();
     })();
@@ -150,9 +158,9 @@ export function Inbox({
   const memberName = (id: string | null) => team.find((t) => t.id === id)?.name ?? null;
 
   return (
-    <div className="-mx-4 -mt-5 -mb-28 flex h-[calc(100dvh-3.5rem-4.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:-mx-6 lg:-mb-10 lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]">
+    <div className="flex min-h-0 flex-1">
       {/* Lista */}
-      <section aria-label="Conversas" className={cn("flex w-full flex-col border-r border-line md:w-[340px] md:shrink-0", selectedId && "hidden md:flex")}>
+      <section aria-label="Conversas" className={cn("flex min-h-0 w-full flex-col border-line md:w-[340px] md:shrink-0 md:border-r", selectedId && "hidden md:flex")}>
         <div className="flex flex-col gap-3 border-b border-line p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -164,7 +172,7 @@ export function Inbox({
               className="h-9 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm focus:border-primary focus:outline-none"
             />
           </div>
-          <div role="tablist" aria-label="Filtro" className="grid grid-cols-4 gap-1 rounded-lg bg-surface-2 p-1">
+          <div role="tablist" aria-label="Filtro" className="grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1">
             {FILTERS.map((f) => {
               const count = f.id === "queue" ? counts.queue : f.id === "mine" ? counts.mine : 0;
               return (
@@ -172,9 +180,10 @@ export function Inbox({
                   key={f.id}
                   role="tab"
                   aria-selected={filter === f.id}
+                  title={f.hint}
                   onClick={() => setFilter(f.id)}
                   className={cn(
-                    "relative truncate rounded-md px-1 py-1.5 text-[12px] font-semibold",
+                    "relative truncate rounded-lg px-1 py-2 text-[12px] font-semibold transition-colors sm:py-1.5",
                     filter === f.id ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
                   )}
                 >
@@ -188,7 +197,7 @@ export function Inbox({
           </div>
         </div>
 
-        <ul className="flex-1 overflow-y-auto" aria-busy={loading}>
+        <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-busy={loading}>
           {loading &&
             Array.from({ length: 6 }).map((_, i) => (
               <li key={i} className="flex gap-3 border-b border-line px-4 py-3">
@@ -219,7 +228,7 @@ export function Inbox({
                     onClick={() => select(c.id)}
                     aria-current={selectedId === c.id ? "true" : undefined}
                     className={cn(
-                      "flex w-full gap-3 border-b border-line px-4 py-3 text-left transition-colors hover:bg-surface-2",
+                      "flex w-full gap-3 border-b border-line px-4 py-3 text-left transition-colors hover:bg-surface-2 active:bg-surface-2",
                       selectedId === c.id && "bg-surface-2 shadow-[inset_2px_0_0_var(--primary)]",
                     )}
                   >
@@ -247,11 +256,11 @@ export function Inbox({
               );
             })}
         </ul>
-        <NotificationToggle />
       </section>
 
       {/* Conversa */}
-      <section aria-label="Conversa" className={cn("min-w-0 flex-1", !selectedId && "hidden md:flex")}>
+      {/* Celular: conversa em tela cheia por cima de tudo (acompanha o teclado) */}
+      <section aria-label="Conversa" className={cn("min-h-0 min-w-0 flex-1 md:flex", selectedId ? "chat-mobile animate-chat-in flex bg-bg md:animate-none" : "hidden")}>
         {selected ? (
           <Chat key={selected.id} conversation={selected} system={system} me={me} team={team} quickReplies={quickReplies} onBack={() => select(null)} onChanged={() => { void load(); void loadSelected(); }} />
         ) : (
@@ -276,39 +285,10 @@ export function Inbox({
   );
 }
 
-let audioCtx: AudioContext | null = null;
-/** Aviso discreto de nova conversa na fila: bipe curto e notificação se a aba estiver em segundo plano. */
+/** Sem notificações ativas neste aparelho: bipe curto quando entra alguém na Fila (e aviso do navegador em segundo plano). */
 function notifyNew() {
-  try {
-    audioCtx ??= new AudioContext();
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.06, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.25);
-    o.connect(g).connect(audioCtx.destination);
-    o.start();
-    o.stop(audioCtx.currentTime + 0.25);
-  } catch {
-    /* navegador bloqueou áudio antes de interação */
-  }
+  playChime("soft");
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    new Notification("Nova conversa na fila", { body: "Um cliente está aguardando atendimento.", icon: "/icon-192.png" });
+    new Notification("Nova conversa na fila", { body: "Um cliente está aguardando atendimento.", icon: "/icon-192.png", tag: "wa-queue" });
   }
-}
-
-function NotificationToggle() {
-  const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
-  useEffect(() => {
-    setPerm("Notification" in window ? Notification.permission : "unsupported");
-  }, []);
-  if (perm !== "default") return null;
-  return (
-    <button
-      onClick={async () => setPerm(await Notification.requestPermission())}
-      className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-left text-xs text-muted hover:bg-surface-2 hover:text-fg"
-    >
-      <Bell className="size-3.5" aria-hidden /> Ativar avisos de nova conversa neste navegador
-    </button>
-  );
 }

@@ -4,9 +4,10 @@ import { cleanName, previewFor, type InboundMessage } from "../evolution/parse";
 import { evolution } from "../evolution/client";
 import { queueText } from "./outbound";
 import { detectConsentKeyword, loadSystemContext, openState, parseCsat, pickGreeting, templateVars } from "./automations";
-import { isNoInterest } from "@webagent/shared";
+import { isNoInterest, pushPreview } from "@webagent/shared";
 import { onContactReply, onLeadNoInterest } from "./campaigns";
 import { handleBotReply } from "./bot";
+import { queuePush } from "./push";
 
 interface ChannelRow {
   id: string;
@@ -322,6 +323,12 @@ export async function handleInbound(channel: ChannelRow, msg: InboundMessage, lo
       await db.from("conversations").update({ status: "resolved", resolved_at: new Date().toISOString(), unread_count: 0, bot_state: null }).eq("id", conversation.id);
     }
     return;
+  }
+
+  // Celular: avisa quem atende a conversa (ou o plantão/Fila). Com o robô no comando,
+  // o aviso sai só quando ele passar o lead para humano (handoff).
+  if (conversation.status !== "bot") {
+    await queuePush({ kind: "message", conversationId: conversation.id, preview: pushPreview(msg.type, msg.body) }, log, `push-msg-${inserted[0]!.id}`);
   }
 
   if (contact.consent_status === "opt_out") return;

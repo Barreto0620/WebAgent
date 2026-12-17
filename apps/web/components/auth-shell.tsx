@@ -44,7 +44,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
         <p className="text-xs text-white/40">Dados protegidos conforme a LGPD (Lei 13.709/2018).</p>
       </section>
 
-      <section className="flex flex-col justify-center px-5 py-10 sm:px-10">
+      <section className="flex flex-col justify-center px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-10">
         <div className="mx-auto w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <Image src="/logo-webcash.png" alt="WebCash Company" width={40} height={40} priority className="rounded-full" />

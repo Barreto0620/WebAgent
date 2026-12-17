@@ -52,7 +52,7 @@ export default async function PlantaoPage() {
       <PageHeader
         eyebrow={active.name}
         title="Plantão"
-        description="Quando o robô não entende o lead ou ele pede um especialista, o analista da vez recebe um aviso no WhatsApp com o nome do estabelecimento, o telefone e o link da conversa. Os avisos seguem em rodízio: um analista por vez, na ordem da lista."
+        description="Quando o robô não entende o lead ou ele pede um especialista, o analista da vez recebe um aviso no WhatsApp com o nome do estabelecimento, o telefone e o link da conversa. Os avisos seguem em rodízio: um analista por vez, na ordem da lista. Analista com conta no painel também recebe a notificação no celular (ative em Configurações → Notificações no celular)."
       />
       <HowItWorks area="/plantao" />
       <OnCallManager

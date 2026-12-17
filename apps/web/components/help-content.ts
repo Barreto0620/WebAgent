@@ -135,8 +135,9 @@ export const HELP: Record<string, HelpEntry> = {
     ],
   },
   "/configuracoes": {
-    summary: "Seus dados de acesso ao WebAgent.",
+    summary: "Seus dados de acesso, as notificações no celular e o app instalado.",
     steps: [
+      "Ative “Notificações no celular” em cada aparelho que você usa: o aviso chega como no WhatsApp, mesmo com o app fechado.",
       "Atualize seu nome: é ele que a equipe vê nas conversas.",
       "Troque a senha quando precisar (mínimo de 10 caracteres, com letras e números).",
       "Para alternar entre tema claro e escuro, use o ícone de sol no topo da tela.",

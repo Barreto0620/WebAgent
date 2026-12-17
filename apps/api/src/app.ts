@@ -15,6 +15,7 @@ import { privacyRoutes } from "./routes/privacy";
 import { campaignRoutes } from "./routes/campaigns";
 import { socialRoutes } from "./routes/social";
 import { oncallRoutes } from "./routes/oncall";
+import { pushRoutes } from "./routes/push";
 
 export async function buildApp() {
   const app = Fastify({
@@ -63,5 +64,6 @@ export async function buildApp() {
   await app.register(campaignRoutes);
   await app.register(socialRoutes);
   await app.register(oncallRoutes);
+  await app.register(pushRoutes);
   return app;
 }
