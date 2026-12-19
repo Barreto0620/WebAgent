@@ -402,7 +402,7 @@ function Bubble({ m, author, onRetry }: { m: InboxMessage; author: string | null
       <div className="my-1 flex max-w-[92%] gap-2 self-center rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-[13px]">
         <StickyNote className="mt-0.5 size-4 shrink-0 text-gold" aria-hidden />
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-gold">Nota interna · {author ?? "Equipe"} · {timeFmt.format(new Date(m.created_at))}</p>
+          <p className="text-[11px] font-semibold text-gold">Nota interna · {author ?? (m.sender_type === "system" ? "Sistema" : "Equipe")} · {timeFmt.format(new Date(m.created_at))}</p>
           <p className="break-words whitespace-pre-wrap">{m.body}</p>
         </div>
       </div>

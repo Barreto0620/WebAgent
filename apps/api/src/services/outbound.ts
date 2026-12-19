@@ -11,6 +11,8 @@ interface QueueTextParams {
   senderId?: string | null;
   /** "digitando…" antes de enviar (campanhas). */
   typingMs?: number;
+  /** Espera antes de enviar (ms). A mensagem já aparece na conversa como "na fila". */
+  delayMs?: number;
 }
 
 /** Registra a mensagem como "queued" e agenda o envio. A fila garante intervalo entre envios. */
@@ -36,21 +38,23 @@ export async function queueText(p: QueueTextParams) {
     .update({ last_message_at: new Date().toISOString(), last_message_preview: p.body.slice(0, 140) })
     .eq("id", p.conversationId);
 
-  await enqueueOutbound(data.id, 0, p.typingMs);
+  await enqueueOutbound(data.id, p.delayMs ?? 0, p.typingMs);
   return data.id;
 }
 
 export const CANCELLED_DISCARDED = "Cancelada: conversa desconsiderada.";
+export const CANCELLED_PREFIX = "Cancelada:";
 
 /** Executado pelo worker: envia de fato pela Evolution. */
 export async function deliverMessage(messageId: string, typingMs?: number) {
   const { data: msg, error } = await db
     .from("messages")
-    .select("id, body, status, conversation_id, conversations!inner(id, channel_id, discarded_at, contacts!inner(phone), channels!inner(instance_name, status))")
+    .select("id, body, status, error, conversation_id, conversations!inner(id, channel_id, discarded_at, contacts!inner(phone), channels!inner(instance_name, status))")
     .eq("id", messageId)
     .single();
   if (error || !msg) throw new Error(`Mensagem ${messageId} não encontrada`);
   if (msg.status !== "queued" && msg.status !== "failed") return; // já enviada
+  if (msg.status === "failed" && msg.error?.startsWith(CANCELLED_PREFIX)) return; // cancelada antes de sair
 
   const conv = msg.conversations as unknown as {
     discarded_at: string | null;

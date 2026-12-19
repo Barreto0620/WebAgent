@@ -13,6 +13,8 @@ import type { OnCallReason } from "@webagent/shared";
 export interface BotState {
   menu: string;
   fallbacks: number;
+  /** O robô do lead respondeu e o quebra-robô pediu o responsável: a próxima resposta livre é de uma pessoa. */
+  after_break?: boolean;
 }
 
 const STAGE: Record<MenuOption["action"], string | null> = {
@@ -58,8 +60,8 @@ interface HandoffInfo {
 }
 
 /** Passa o lead para humano: responde, tira do robô, marca como quente e avisa o analista de plantão. */
-async function handoff(ctx: SystemContext, conversationId: string, contactId: string, text: string, info: HandoffInfo, log: FastifyBaseLogger) {
-  await queueText({ systemId: ctx.id, conversationId, body: text, senderType: "bot" });
+async function handoff(ctx: SystemContext, conversationId: string, contactId: string, text: string | null, info: HandoffInfo, log: FastifyBaseLogger) {
+  if (text) await queueText({ systemId: ctx.id, conversationId, body: text, senderType: "bot" });
   await db.from("conversations").update({ status: "queued", bot_state: null }).eq("id", conversationId);
   const { data: c } = await db.from("contacts").select("tags").eq("id", contactId).single();
   if (c && !c.tags.includes("lead-quente")) await db.from("contacts").update({ tags: [...c.tags, "lead-quente"] }).eq("id", contactId);
@@ -99,6 +101,13 @@ export async function handleBotReply(
   }
 
   const idx = matchOption(menu, msg.body, vars);
+  if (idx < 0 && state.after_break) {
+    // Quem responde ao pedido costuma ser a recepção ("Do que se trata?"): o atendente assume na hora,
+    // sem mensagem do robô no meio (as respostas rápidas /do-que-se-trata e /recado-dono ajudam)
+    await recordFunnel(ctx.id, contact.id, "Pessoa respondeu ao quebra-robô", "quente");
+    await handoff(ctx, conversation.id, contact.id, null, { reason: "bot_break", lastMessage: msg.body }, log);
+    return true;
+  }
   if (idx < 0) {
     const fallbacks = (state.fallbacks ?? 0) + 1;
     if (fallbacks > (cfg.max_fallbacks ?? 0)) {

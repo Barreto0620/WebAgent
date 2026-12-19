@@ -7,6 +7,7 @@ import { detectConsentKeyword, loadSystemContext, openState, parseCsat, pickGree
 import { isNoInterest, pushPreview } from "@webagent/shared";
 import { onContactReply, onLeadNoInterest } from "./campaigns";
 import { handleBotReply } from "./bot";
+import { cancelPendingBotBreak, handleLeadAutoReply } from "./auto-reply";
 import { queuePush } from "./push";
 
 interface ChannelRow {
@@ -258,6 +259,18 @@ export async function handleInbound(channel: ChannelRow, msg: InboundMessage, lo
     log.debug({ externalId: msg.externalId }, "mensagem duplicada ignorada");
     return;
   }
+
+  // Quebra-robô: a resposta automática do WhatsApp Business do lead não vai para a Fila,
+  // não avisa ninguém e não encerra os acompanhamentos. Na dúvida, segue o fluxo normal.
+  if (contact.consent_status !== "opt_out") {
+    const handled = await handleLeadAutoReply(ctx, conversation, contact.id, msg, log).catch((err) => {
+      log.warn({ err, conversation: conversation.id }, "falha ao avaliar resposta automática do lead");
+      return false;
+    });
+    if (handled) return;
+  }
+  // Uma pessoa respondeu (ou pediu SAIR): o pedido do quebra-robô que ainda espera não sai mais
+  await cancelPendingBotBreak(channel.system_id, contact.id).catch((err) => log.warn({ err }, "falha ao cancelar pedido do quebra-robô"));
 
   // Atualiza a conversa (contador de não lidas incrementado no banco para evitar corrida)
   const { data: convNow } = await db.from("conversations").select("unread_count").eq("id", conversation.id).single();

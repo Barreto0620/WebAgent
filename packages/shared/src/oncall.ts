@@ -5,13 +5,14 @@
 import { firstName } from "./template";
 import { formatPhone } from "./phone";
 
-export type OnCallReason = "unrecognized" | "media" | "option" | "menu_off" | "test";
+export type OnCallReason = "unrecognized" | "media" | "option" | "menu_off" | "bot_break" | "test";
 
 export const ONCALL_REASONS: Record<OnCallReason, string> = {
   unrecognized: "O lead escreveu algo que o robô não reconheceu",
   media: "O lead enviou áudio, foto ou arquivo",
   option: "O lead pediu para falar com um especialista",
   menu_off: "O menu do robô está desligado",
+  bot_break: "Uma pessoa respondeu depois que o robô do lead atendeu (peça o responsável)",
   test: "Teste de aviso (nenhum lead envolvido)",
 };
 

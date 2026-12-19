@@ -142,6 +142,9 @@ export type Database = {
       }
       campaign_recipients: {
         Row: {
+          auto_replies: number
+          bot_break_at: string | null
+          bot_break_message_id: string | null
           campaign_id: string
           company_key: string | null
           contact_id: string
@@ -165,6 +168,9 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auto_replies?: number
+          bot_break_at?: string | null
+          bot_break_message_id?: string | null
           campaign_id: string
           company_key?: never
           contact_id: string
@@ -187,6 +193,9 @@ export type Database = {
           system_id: string
         }
         Update: {
+          auto_replies?: number
+          bot_break_at?: string | null
+          bot_break_message_id?: string | null
           campaign_id?: string
           company_key?: never
           contact_id?: string
@@ -1375,6 +1384,7 @@ export type Database = {
         Row: {
           away_enabled: boolean
           away_message: string
+          bot_breaker: NonNullable<Json>
           closing_enabled: boolean
           closing_message: string
           csat_enabled: boolean
@@ -1394,6 +1404,7 @@ export type Database = {
         Insert: {
           away_enabled?: boolean
           away_message?: string
+          bot_breaker?: NonNullable<Json>
           closing_enabled?: boolean
           closing_message?: string
           csat_enabled?: boolean
@@ -1412,6 +1423,7 @@ export type Database = {
         Update: {
           away_enabled?: boolean
           away_message?: string
+          bot_breaker?: NonNullable<Json>
           closing_enabled?: boolean
           closing_message?: string
           csat_enabled?: boolean

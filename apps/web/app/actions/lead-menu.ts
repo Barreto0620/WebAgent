@@ -46,3 +46,32 @@ export async function saveLeadMenu(input: unknown): Promise<{ ok: boolean; error
   revalidatePath("/menu-leads");
   return { ok: true };
 }
+
+const breakerSchema = z
+  .object({
+    enabled: z.boolean(),
+    message: z.string().trim().min(10, "Escreva o pedido para falar com o responsável.").max(600, "Pedido muito longo (máx. 600)."),
+    message_with_owner: z
+      .string()
+      .trim()
+      .min(10, "Escreva o pedido com o nome do responsável.")
+      .max(600, "Pedido muito longo (máx. 600).")
+      .refine((t) => t.includes("{{responsavel}}"), "O pedido com nome precisa ter {{responsavel}}."),
+    min_delay_s: z.number().int().min(30, "Espera mínima: 30 segundos.").max(900),
+    max_delay_s: z.number().int().min(30).max(900, "Espera máxima: 15 minutos."),
+  })
+  .refine((c) => c.max_delay_s >= c.min_delay_s, "A espera máxima não pode ser menor que a mínima.")
+  .refine((c) => !/https?:\/\/|www\./i.test(c.message + c.message_with_owner), "Não use links no pedido: aumenta o risco de bloqueio do número.");
+
+export async function saveBotBreaker(input: unknown): Promise<{ ok: boolean; error?: string }> {
+  const parsed = breakerSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  const { active, role } = await getSession();
+  if (!active || !canManage(role, "supervisor")) return { ok: false, error: "Sem permissão." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("system_settings").update({ bot_breaker: parsed.data as never }).eq("system_id", active.id);
+  if (error) return { ok: false, error: "Não foi possível salvar." };
+  await supabase.rpc("log_audit", { p_system: active.id, p_action: "bot_breaker.update", p_entity: "system_settings", p_entity_id: active.id });
+  revalidatePath("/menu-leads");
+  return { ok: true };
+}

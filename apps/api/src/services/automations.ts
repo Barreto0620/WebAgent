@@ -45,6 +45,8 @@ export interface SystemContext {
     csat_enabled: boolean;
     csat_message: string;
     lead_menu: LeadMenuConfig;
+    /** Quebra-robô (lido com botBreakerConfig; ausente = padrão). */
+    bot_breaker?: unknown;
   };
   hours: BusinessHoursRule[];
   holidays: { date: string; name: string }[];

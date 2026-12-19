@@ -49,13 +49,15 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   }
   // Funil do menu de opções (todas as escolhas dos leads desta campanha)
   const { data: funnelRows } = await supabase.from("campaign_recipients").select("stage, funnel").eq("campaign_id", c.id).not("stage", "is", null).limit(5000);
-  const stageCount = { interessado: 0, quente: 0, sem_interesse: 0 };
+  const stageCount = { interessado: 0, quente: 0, sem_interesse: 0, robo: 0 };
   const choiceCount = new Map<string, number>();
   for (const r of funnelRows ?? []) {
     if (r.stage && r.stage in stageCount) stageCount[r.stage as keyof typeof stageCount]++;
     for (const f of r.funnel ?? []) choiceCount.set(f, (choiceCount.get(f) ?? 0) + 1);
   }
   const topChoices = [...choiceCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  // Quebra-robô: leads cujo WhatsApp respondeu sozinho e receberam o pedido para falar com o responsável
+  const { count: botBreaks } = await supabase.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).not("bot_break_at", "is", null);
 
   const [people, history] = await Promise.all([loadPeople(supabase, active.id, [c.created_by]), loadHistory(supabase, active.id, "campaign", c.id)]);
 
@@ -136,6 +138,8 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
                 { label: "Interessados", value: stageCount.interessado, tone: "text-sky-500" },
                 { label: "Quentes (atendente)", value: stageCount.quente, tone: "text-primary" },
                 { label: "Sem interesse", value: stageCount.sem_interesse, tone: "text-danger" },
+                { label: "Caíram no robô", value: botBreaks ?? 0, tone: "text-gold" },
+                { label: "Ainda no robô", value: stageCount.robo, tone: "text-muted" },
               ].map((k) => (
                 <div key={k.label} className="rounded-xl bg-surface-2 p-3">
                   <dt className="text-xs text-muted">{k.label}</dt>
@@ -206,6 +210,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
               if (r.replied_at) label = ct.consent_status === "opt_out" ? "Sem interesse" : "Respondeu";
               if (r.stage === "quente") label = "Lead quente";
               else if (r.stage === "interessado" && ct.consent_status !== "opt_out") label = "Interessado";
+              else if (r.stage === "robo" && !r.replied_at) label = "Robô do lead";
               const tone = label === "Falhou" || label === "Sem interesse" ? "danger" : label === "Lead quente" || label === "Interessado" || label === "Respondeu" || label === "Lida" || label === "Entregue" ? "success" : label === "Na fila" ? "neutral" : label === "Pulado" ? "warning" : "info";
               const stepLabel = isLeads && r.step > 1 ? `+${r.step - 1} acomp.` : null;
               return (

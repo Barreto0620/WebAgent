@@ -58,6 +58,7 @@ export const HELP: Record<string, HelpEntry> = {
       "Cada menu tem uma pergunta e até 9 opções numeradas: o lead responde com o número.",
       "Cada opção pode responder um texto, abrir outro menu, chamar o analista de plantão ou descadastrar o lead.",
       "Use a prévia ao lado para simular a conversa antes de salvar.",
+      "Quebra-robô: se o WhatsApp do lead responder sozinho, o sistema pede uma vez para falar com o responsável. Quando uma pessoa responder, o plantão é avisado.",
     ],
   },
   "/horarios": {
