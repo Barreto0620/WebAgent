@@ -151,7 +151,31 @@ services:
     mem_limit: 512m
     logging: *logging
 
+  # Dados abertos do CNPJ (Receita Federal): programa avulso, NUNCA sobe com "up -d" (perfil "receita").
+  # Rode com: docker compose run --rm webagent-receita verificar | piloto   (veja docs/DEPLOY.md)
+  # Limitado a 1 núcleo e 512 MB, com prioridade baixa de CPU: não atrapalha os outros serviços da VPS.
+  webagent-receita:
+    image: ghcr.io/barreto0620/webagent-api:${WEBAGENT_TAG:-latest}
+    profiles: [receita]
+    restart: "no"
+    entrypoint: ["node", "dist/receita-piloto.js"]
+    command: ["verificar"]
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      RECEITA_DIR: /data
+      RECEITA_URL: ${RECEITA_URL:-}
+      RECEITA_MES: ${RECEITA_MES:-}
+      NODE_OPTIONS: --dns-result-order=ipv4first
+    volumes: [webagent_receita:/data]
+    networks: [webagent]
+    mem_limit: 512m
+    cpus: 1.0
+    cpu_shares: 256
+    logging: *logging
+
 volumes:
+  webagent_receita:
   webagent_redis:
   webagent_evolution_instances:
   webagent_evolution_db:

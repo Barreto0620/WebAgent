@@ -1,7 +1,8 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  // receita-piloto: programa avulso (dados abertos do CNPJ), não roda junto com a API
+  entry: { index: "src/index.ts", "receita-piloto": "src/receita/piloto.ts" },
   format: ["esm"],
   platform: "node",
   target: "node22",

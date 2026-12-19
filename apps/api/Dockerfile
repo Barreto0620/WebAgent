@@ -19,7 +19,8 @@ RUN pnpm --filter @webagent/api build \
 FROM public.ecr.aws/docker/library/node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S app && adduser -S app -G app
+RUN addgroup -S app && adduser -S app -G app \
+ && mkdir -p /data && chown app:app /data
 COPY --from=build --chown=app:app /out ./
 USER app
 EXPOSE 3001

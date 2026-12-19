@@ -143,3 +143,45 @@ Remover o bloco do Caddy restaurando o backup:
 ```bash
 cp /opt/evolution/Caddyfile.bak-AAAA-MM-DD /opt/evolution/Caddyfile && docker exec evolution_caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
+
+## Piloto: dono do lead (dados abertos da Receita)
+
+Programa avulso: cruza os leads já importados com o cadastro público do CNPJ e mede quantos donos conseguimos identificar. **Não envia mensagens e não grava nada no banco.** Roda num container separado (1 núcleo, 512 MB, prioridade baixa), que nunca sobe com `up -d`. Usa até ~2 GB de disco por vez e apaga cada arquivo depois de ler.
+
+1. Atualize o compose (com backup) e as imagens:
+
+```bash
+cd /docker/webagent && cp docker-compose.yml docker-compose.yml.bak-$(date +%F) && curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Barreto0620/WebAgent/main/infra/docker-compose.yml && docker compose pull && docker compose up -d
+```
+
+2. Verificação (segundos): acesso à Receita, mês mais recente, tamanhos, disco e cidades dos leads.
+
+```bash
+cd /docker/webagent && docker compose run --rm webagent-receita verificar
+```
+
+3. Piloto, em segundo plano (de preferência à noite; leva de 1 a 3 horas, conforme a velocidade da Receita):
+
+```bash
+cd /docker/webagent && docker compose run -d --name webagent_receita_piloto webagent-receita piloto
+```
+
+Acompanhar (Ctrl+C só para de acompanhar; o piloto continua):
+
+```bash
+docker logs -f webagent_receita_piloto
+```
+
+4. Resultado: o resumo aparece no fim do log. A planilha detalhada (abre no Excel):
+
+```bash
+docker cp webagent_receita_piloto:/data/piloto-resultado.csv /root/piloto-resultado.csv
+```
+
+5. Limpeza depois de conferir (a planilha tem nomes de sócios, dado pessoal: LGPD):
+
+```bash
+docker rm webagent_receita_piloto && docker volume rm webagent_webagent_receita && rm -f /root/piloto-resultado.csv
+```
+
+Se a Receita mudar o endereço, rode com `-e RECEITA_URL=<novo endereço>`; para um mês específico, `-e RECEITA_MES=2026-11`.
