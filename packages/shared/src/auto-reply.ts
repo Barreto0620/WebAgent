@@ -83,8 +83,11 @@ const PHRASES: { re: RegExp; points: number; label: string }[] = [
   { re: /\bcomo (podemos|posso) (te |lhe )?ajudar\b/, points: 1, label: "pergunta padrão de atendimento" },
 ];
 
-/** A pessoa diz quem é: é gente respondendo, nunca robô. */
-const HUMAN_SIGNS = /\b(sou (o|a) (dono|dona|proprietari[oa]|responsavel|gerente|socio|socia)|eu (mesmo|mesma) (cuido|sou)|(pode|podemos) falar (agora|sim)|tenho interesse|quanto custa|me (manda|explica|fala) mais)\b/;
+/** A pessoa diz quem é: é gente respondendo, nunca robô ("não sou a responsável" não conta). */
+const HUMAN_SIGNS = /(?<!\bnao )\b(sou (o|a) (dono|dona|proprietari[oa]|responsavel|gerente|socio|socia)|eu (mesmo|mesma) (cuido|sou)|(pode|podemos) falar (agora|sim)|tenho interesse|quanto custa|me (manda|explica|fala) mais)\b/;
+
+/** O próprio texto se declara robô: vence qualquer sinal de pessoa. */
+const SELF_DECLARED_BOT = /\b(mensagem|resposta|atendimento) automatic[ao]\b|\b(assistente|atendente) virtual\b|\bchat ?bot\b/;
 
 /** Linhas de menu numerado: "1 - Agendar", "1) Preços", "*2* Endereço", "1️⃣ Horários". */
 const MENU_LINE = /^\s*(\*?\d{1,2}\*?\s*[-–—).:]\s*\S|[0-9]\uFE0F?\u20E3)/u;
@@ -94,7 +97,7 @@ export function detectAutoReply({ text, secondsSinceOurMessage }: AutoReplyInput
   const reasons: string[] = [];
   if (!raw) return { isAuto: false, score: 0, reasons };
   const t = normalize(raw);
-  if (HUMAN_SIGNS.test(t)) return { isAuto: false, score: 0, reasons: ["a pessoa se identificou ou fez pergunta"] };
+  if (HUMAN_SIGNS.test(t) && !SELF_DECLARED_BOT.test(t)) return { isAuto: false, score: 0, reasons: ["a pessoa se identificou ou fez pergunta"] };
 
   let score = 0;
   const seen = new Set<string>();

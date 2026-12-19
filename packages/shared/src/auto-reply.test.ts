@@ -50,6 +50,19 @@ test("identificação humana vence os sinais de robô", () => {
   assert.equal(auto("Sou a responsável. Nosso horário de atendimento é até 18h, pode falar.", 3), false);
 });
 
+test("casos reais de campanha (dez/2026)", () => {
+  // Robô com IA que nega ser o responsável: "não sou a responsável" não é pessoa se identificando
+  assert.equal(
+    auto("Olá! Sou a assistente virtual da Estética X 💜\nAgradeço o contato e o carinho com nossa clínica, mas não sou a responsável por esse assunto de sistemas e parcerias, então não consigo avaliar propostas por aqui.", 16),
+    true,
+  );
+  assert.equal(auto("‎Barbearia X agradece seu contato. Como podemos ajudar?", 6), true);
+  assert.equal(auto("Obrigado pelo contato, equipe WebCash! Recebemos sua mensagem sobre o BookWeb e já conectamos você com nossa equipe aqui neste chat. Eles vão avaliar sua proposta em breve.", 18), true);
+  assert.equal(auto("Olá, Seja Bem Vinda ao Studio X, sua mensagem será respondida em breve ☺️", 7), true);
+  // Pessoa que se identifica continua sendo pessoa
+  assert.equal(auto("Não sou eu que cuido disso, mas sou a gerente, pode falar", 30), false);
+});
+
 test("explica os sinais encontrados", () => {
   const r = detectAutoReply({ text: "Esta é uma mensagem automática. Retornaremos em breve." });
   assert.ok(r.reasons.includes("diz que é mensagem automática"));
