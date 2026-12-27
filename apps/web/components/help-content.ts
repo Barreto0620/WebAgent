@@ -94,6 +94,8 @@ export const HELP: Record<string, HelpEntry> = {
       "Sem rede conectada, ele fica salvo como rascunho para baixar e postar depois.",
       "Arraste para mudar de dia; use o ícone de cópia para duplicar.",
       "Com uma rede conectada em Canais, agende e a postagem sai sozinha.",
+      "Postou por fora? Confirme a programação e depois a conclusão: todos veem o que já foi feito e por quem.",
+      "Use “Sistemas no calendário” para ver vários sistemas juntos, cada um com sua cor.",
     ],
   },
   "/relatorios": {

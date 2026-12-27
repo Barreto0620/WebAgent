@@ -18,4 +18,6 @@ export const OPT_OUT_KEYWORDS = ["sair", "parar", "stop", "cancelar", "descadast
 
 export const COOKIE_CONSENT_VERSION = "2026-11";
 export const ACTIVE_SYSTEM_COOKIE = "wa_system";
+/** Sistemas mostrados em Publicações: "all" ou ids separados por ponto. Ausente = só o sistema ativo. */
+export const POSTS_SYSTEMS_COOKIE = "wa_pub_systems";
 export const DEFAULT_TIMEZONE = "America/Sao_Paulo";

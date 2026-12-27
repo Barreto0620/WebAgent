@@ -121,7 +121,7 @@ export function Composer({
   }
 
   function payload() {
-    return { id: postId, caption, hashtags, media: media.map(({ preview: _p, ...rest }) => rest), accountIds: selected, plannedAt: plannedIso };
+    return { id: postId, systemId, caption, hashtags, media: media.map(({ preview: _p, ...rest }) => rest), accountIds: selected, plannedAt: plannedIso };
   }
 
   function save(thenSchedule: boolean) {

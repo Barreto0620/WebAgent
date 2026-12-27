@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { ArrowLeft } from "lucide-react";
 import { canManage, getSession } from "@/lib/session";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Composer } from "../composer";
 
@@ -18,26 +19,51 @@ function parseDay(raw: string | undefined): string | null {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw ? null : raw;
 }
 
-export default async function NovaPublicacaoPage({ searchParams }: { searchParams: Promise<{ data?: string }> }) {
-  const { supabase, active, role } = await getSession();
+export default async function NovaPublicacaoPage({ searchParams }: { searchParams: Promise<{ data?: string; sistema?: string }> }) {
+  const { supabase, active, systems, roleIn } = await getSession();
   if (!active) redirect("/sistemas");
-  if (!canManage(role, "supervisor")) redirect("/publicacoes");
-  const day = parseDay((await searchParams).data);
-  const { data: accounts } = await supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", active.id).order("provider");
+  const { data, sistema } = await searchParams;
+  const options = systems.filter((s) => canManage(roleIn(s.id), "supervisor"));
+  const system = options.find((s) => s.id === sistema) ?? options.find((s) => s.id === active.id);
+  if (!system) redirect("/publicacoes");
+  const day = parseDay(data);
+  const { data: accounts } = await supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", system.id).order("provider");
   return (
     <div className="flex flex-col gap-6">
       <Link href={day ? `/publicacoes?m=${day.slice(0, 7)}` : "/publicacoes"} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
         <ArrowLeft className="size-4" /> Publicações
       </Link>
       <PageHeader
-        eyebrow={active.name}
+        eyebrow={system.name}
         title="Nova publicação"
         description={day ? `Para ${longDate.format(new Date(`${day}T12:00:00Z`))}` : "Monte o conteúdo, escolha a data e salve no calendário. Publicar nas redes é opcional."}
       />
+      {options.length > 1 && (
+        <nav aria-label="Sistema da publicação" className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-semibold text-muted">Criar em</span>
+          {options.map((s) => (
+            <Link
+              key={s.id}
+              href={`/publicacoes/nova?${new URLSearchParams({ ...(day ? { data: day } : {}), sistema: s.id })}`}
+              replace
+              scroll={false}
+              aria-current={s.id === system.id ? "true" : undefined}
+              className={cn(
+                "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-semibold",
+                s.id === system.id ? "border-primary bg-primary/12" : "border-line text-muted hover:bg-surface-2 hover:text-fg",
+              )}
+            >
+              <span className="size-2.5 rounded-sm" style={{ background: s.color }} aria-hidden /> {s.name}
+            </Link>
+          ))}
+          <span className="text-xs text-muted">Escolha antes de preencher: trocar de sistema limpa o formulário.</span>
+        </nav>
+      )}
       <Composer
-        systemId={active.id}
+        key={system.id}
+        systemId={system.id}
         postId={randomUUID()}
-        timezone={active.timezone}
+        timezone={system.timezone}
         initial={{ caption: "", hashtags: [], media: [], accountIds: [], plannedAt: day ? `${day}T09:00` : "" }}
         accounts={accounts ?? []}
       />

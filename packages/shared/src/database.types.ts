@@ -1050,12 +1050,16 @@ export type Database = {
       posts: {
         Row: {
           caption: string
+          completed_at: string | null
+          completed_by: string | null
           created_at: string
           created_by: string | null
           error: string | null
           hashtags: string[]
           id: string
           media: NonNullable<Json>
+          programmed_at: string | null
+          programmed_by: string | null
           published_at: string | null
           scheduled_at: string | null
           status: Database["public"]["Enums"]["post_status"]
@@ -1065,12 +1069,16 @@ export type Database = {
         ComputedFields: never
         Insert: {
           caption?: string
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           created_by?: string | null
           error?: string | null
           hashtags?: string[]
           id?: string
           media?: NonNullable<Json>
+          programmed_at?: string | null
+          programmed_by?: string | null
           published_at?: string | null
           scheduled_at?: string | null
           status?: Database["public"]["Enums"]["post_status"]
@@ -1079,12 +1087,16 @@ export type Database = {
         }
         Update: {
           caption?: string
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           created_by?: string | null
           error?: string | null
           hashtags?: string[]
           id?: string
           media?: NonNullable<Json>
+          programmed_at?: string | null
+          programmed_by?: string | null
           published_at?: string | null
           scheduled_at?: string | null
           status?: Database["public"]["Enums"]["post_status"]
@@ -1570,6 +1582,7 @@ export type Database = {
         }
       }
       panel_context: { Args: { p_active?: string | null }; Returns: Json }
+      set_post_stage: { Args: { p_post: string; p_stage: string }; Returns: undefined }
     }
     Enums: {
       campaign_status:

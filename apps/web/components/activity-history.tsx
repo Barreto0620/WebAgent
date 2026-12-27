@@ -70,6 +70,10 @@ function describe(e: HistoryEntry, timeZone: string): string {
       return "Cancelou o agendamento (voltou para rascunho)";
     case "post.retry":
       return "Mandou tentar publicar de novo";
+    case "post.stage":
+      if (m.to === "done") return "Confirmou como concluída";
+      if (m.to === "programmed") return m.from === "done" ? "Desfez a conclusão (voltou para programada)" : "Confirmou como programada";
+      return "Desfez a confirmação (voltou para a fazer)";
     default:
       return e.action;
   }

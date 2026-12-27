@@ -11,13 +11,13 @@ import { formatDuration, initials, timeAgo } from "@/lib/utils";
 import { HourlyChart } from "./hourly-chart";
 import { Onboarding, type GuideStep } from "./onboarding";
 import { NewAction } from "./new-action";
+import { postView } from "../publicacoes/shared";
 
 export const metadata: Metadata = { title: "Início" };
 
 /** Texto padrão da migration (system_settings.welcome_message): igual a ele = ainda não personalizada. */
 const DEFAULT_WELCOME = "Olá, {{primeiro_nome}}! Aqui é o suporte {{sistema}}. Seu protocolo é {{protocolo}}. Em instantes um atendente vai falar com você.";
 const postFmt = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
-const POST_LABEL: Record<string, { label: string; tone: "neutral" | "info" }> = { draft: { label: "Rascunho", tone: "neutral" }, scheduled: { label: "Agendada", tone: "info" } };
 
 function median(values: number[]) {
   if (values.length === 0) return null;
@@ -63,7 +63,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     manage ? supabase.from("system_members").select("user_id", { count: "exact", head: true }).eq("system_id", active.id) : null,
     manage ? supabase.from("posts").select("id", { count: "exact", head: true }).eq("system_id", active.id) : null,
     manage ? supabase.from("conversations").select("id", { count: "exact", head: true }).eq("system_id", active.id) : null,
-    supabase.from("posts").select("id, caption, status, scheduled_at").eq("system_id", active.id).in("status", ["draft", "scheduled"]).gte("scheduled_at", now.toISOString()).order("scheduled_at").limit(5),
+    supabase.from("posts").select("id, caption, status, scheduled_at, programmed_at, completed_at").eq("system_id", active.id).is("completed_at", null).in("status", ["draft", "scheduled"]).gte("scheduled_at", now.toISOString()).order("scheduled_at").limit(5),
     readHiddenGuides(),
     searchParams.then((sp) => sp.guia === "1"),
   ]);
@@ -236,7 +236,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Card className="min-w-0">
           <CardHeader
             title="Próximas publicações"
-            description={upcomingPosts.length ? "Rascunhos e agendadas a partir de agora" : undefined}
+            description={upcomingPosts.length ? "O que ainda vai sair, a partir de agora" : undefined}
             action={
               <Link href="/publicacoes" className="inline-flex h-8 items-center rounded-lg border border-line px-3 text-[13px] font-semibold hover:bg-surface-2">
                 Abrir calendário
@@ -268,7 +268,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                       <span className="block truncate text-sm font-semibold">{p.caption || "Sem legenda"}</span>
                       <span className="block text-xs text-muted first-letter:uppercase">{postFmt.format(new Date(p.scheduled_at!))}</span>
                     </span>
-                    <Badge tone={POST_LABEL[p.status]?.tone ?? "neutral"}>{POST_LABEL[p.status]?.label ?? p.status}</Badge>
+                    <Badge tone={postView(p).tone}>{postView(p).label}</Badge>
                   </Link>
                 </li>
               ))}

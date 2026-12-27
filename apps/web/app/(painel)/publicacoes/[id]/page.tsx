@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import { z } from "zod";
 import { buildCaption, zonedParts, type PostMedia } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
 import { PageHeader } from "@/components/ui/page-header";
@@ -9,38 +10,53 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Composer } from "../composer";
 import { ContentDownloads } from "../content-downloads";
-import { downloadBaseName, isoToLocalInput, POST_STATUS, type PostStatus } from "../shared";
+import { downloadBaseName, isoToLocalInput, postView } from "../shared";
+import { StageCard } from "../stage-control";
 import { PostActions, PostAutoRefresh, PostMediaGrid } from "./post-actions";
 import { authorName, loadHistory, loadPeople } from "@/lib/people";
-import { ActivityHistory, AuthorLine } from "@/components/activity-history";
+import { ActivityHistory, AuthorLine, formatStamp } from "@/components/activity-history";
 
 export const metadata: Metadata = { title: "Publicação" };
 
-const dt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Sao_Paulo" });
 const LABEL = { instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok" } as const;
 
 export default async function PublicacaoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, active, role } = await getSession();
+  if (!z.uuid().safeParse(id).success) notFound();
+  const { supabase, active, systems, roleIn } = await getSession();
   if (!active) redirect("/sistemas");
-  const { data: post } = await supabase.from("posts").select("*").eq("id", id).eq("system_id", active.id).maybeSingle();
-  if (!post) notFound();
-  const manage = canManage(role, "supervisor");
+  const { data: post } = await supabase.from("posts").select("*").eq("id", id).maybeSingle();
+  // O calendário mostra vários sistemas: tudo aqui segue o sistema da publicação, não o ativo
+  const system = post && systems.find((s) => s.id === post.system_id);
+  if (!post || !system) notFound();
+  const manage = canManage(roleIn(system.id), "supervisor");
 
   const [{ data: targets }, { data: accounts }, people, history] = await Promise.all([
     supabase.from("post_targets").select("id, status, error, permalink, published_at, account_id, social_accounts!inner(name, provider)").eq("post_id", post.id),
-    supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", active.id).order("provider"),
-    loadPeople(supabase, active.id, [post.created_by]),
-    loadHistory(supabase, active.id, "post", post.id),
+    supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", system.id).order("provider"),
+    loadPeople(supabase, system.id, [post.created_by, post.programmed_by, post.completed_by]),
+    loadHistory(supabase, system.id, "post", post.id),
   ]);
-  const author = <AuthorLine name={authorName(people, post.created_by)} at={post.created_at} timeZone={active.timezone} className="-mt-3" />;
-  const historyCard = <ActivityHistory entries={history} timeZone={active.timezone} emptyText="Nenhuma ação registrada ainda. As próximas edições, agendamentos e mudanças de dia aparecem aqui." />;
+  const author = <AuthorLine name={authorName(people, post.created_by)} at={post.created_at} timeZone={system.timezone} className="-mt-3" />;
+  const historyCard = <ActivityHistory entries={history} timeZone={system.timezone} emptyText="Nenhuma ação registrada ainda. As próximas edições, agendamentos e mudanças de dia aparecem aqui." />;
 
-  const st = POST_STATUS[post.status as PostStatus];
+  const st = postView(post);
+  const stamp = (by: string | null, at: string | null) => (at ? { name: authorName(people, by), at: formatStamp(at, system.timezone) } : null);
+  const stageCard = (
+    <StageCard
+      id={post.id}
+      stage={st.stage}
+      manual={st.manual}
+      manage={manage}
+      programmed={stamp(post.programmed_by, post.programmed_at)}
+      completed={stamp(post.completed_by, post.completed_at)}
+    />
+  );
+  const dt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short", timeZone: system.timezone });
   const media = (post.media as unknown as PostMedia[]) ?? [];
-  const plannedAt = isoToLocalInput(post.scheduled_at ?? post.published_at, active.timezone);
+  const plannedAt = isoToLocalInput(post.scheduled_at ?? post.published_at, system.timezone);
   const back = plannedAt ? `/publicacoes?m=${plannedAt.slice(0, 7)}` : "/publicacoes";
-  const today = zonedParts(new Date(), active.timezone).isoDate;
+  const today = zonedParts(new Date(), system.timezone).isoDate;
   const moveInfo = manage ? { caption: post.caption, day: plannedAt.slice(0, 10) || today, today, time: plannedAt.slice(11, 16) || "09:00" } : undefined;
 
   if (post.status === "draft" && manage) {
@@ -50,16 +66,17 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
           <ArrowLeft className="size-4" /> Publicações
         </Link>
         <PageHeader
-          eyebrow={active.name}
+          eyebrow={system.name}
           title="Editar rascunho"
           description={post.scheduled_at ? `No calendário em ${dt.format(new Date(post.scheduled_at))}` : "Sem data: aparece só em “Rascunhos e pendências”."}
           action={<PostActions id={post.id} status={post.status} move={moveInfo} />}
         />
         {author}
+        {stageCard}
         <Composer
-          systemId={active.id}
+          systemId={system.id}
           postId={post.id}
-          timezone={active.timezone}
+          timezone={system.timezone}
           initial={{ caption: post.caption, hashtags: post.hashtags, media, accountIds: (targets ?? []).map((t) => t.account_id), plannedAt }}
           accounts={accounts ?? []}
         />
@@ -75,7 +92,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
         <ArrowLeft className="size-4" /> Publicações
       </Link>
       <PageHeader
-        eyebrow={active.name}
+        eyebrow={system.name}
         title="Publicação"
         description={post.scheduled_at ? `${post.status === "scheduled" ? "Agendada para" : "Programada para"} ${dt.format(new Date(post.scheduled_at))}` : undefined}
         action={
@@ -89,6 +106,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
         }
       />
       {author}
+      {stageCard}
       <div className="grid items-start gap-4 *:min-w-0 lg:grid-cols-[1.2fr_1fr]">
         <Card>
           <CardHeader

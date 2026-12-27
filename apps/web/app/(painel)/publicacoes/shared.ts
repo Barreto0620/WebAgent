@@ -11,6 +11,41 @@ export const POST_STATUS = {
 };
 export type PostStatus = keyof typeof POST_STATUS;
 
+/** Em que pé está a publicação, somando a postagem automática e a confirmação manual. */
+export type PostStage = "todo" | "programmed" | "done";
+export const POST_STAGES: PostStage[] = ["todo", "programmed", "done"];
+export const POST_STAGE = {
+  todo: { label: "A fazer", plural: "A fazer", dot: "bg-muted" },
+  programmed: { label: "Programada", plural: "Programadas", dot: "bg-sky-500" },
+  done: { label: "Concluída", plural: "Concluídas", dot: "bg-primary" },
+} as const;
+
+/** Botão que leva cada etapa à seguinte. */
+export const NEXT_STAGE: Record<PostStage, { to: PostStage; label: string } | null> = {
+  todo: { to: "programmed", label: "Confirmar programação" },
+  programmed: { to: "done", label: "Confirmar conclusão" },
+  done: null,
+};
+
+export interface PostView {
+  stage: PostStage;
+  /** A etapa é confirmada por uma pessoa (false = vem da postagem automática) */
+  manual: boolean;
+  label: string;
+  tone: "neutral" | "info" | "warning" | "success" | "danger";
+  dot: string;
+}
+
+/** Etapa, rótulo e cor de uma publicação. */
+export function postView(p: { status: string; programmed_at: string | null; completed_at: string | null }): PostView {
+  const st = POST_STATUS[p.status as PostStatus];
+  if (p.status === "scheduled" || p.status === "publishing") return { stage: "programmed", manual: false, ...st };
+  if (p.status === "published") return { stage: "done", manual: false, ...st };
+  if (p.completed_at) return { stage: "done", manual: true, label: POST_STAGE.done.label, tone: "success", dot: POST_STAGE.done.dot };
+  if (p.programmed_at) return { stage: "programmed", manual: true, label: POST_STAGE.programmed.label, tone: "info", dot: POST_STAGE.programmed.dot };
+  return { stage: "todo", manual: true, ...st };
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Data/hora UTC (ISO) → valor de <input type="datetime-local"> no fuso do sistema. */

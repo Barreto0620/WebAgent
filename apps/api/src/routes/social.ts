@@ -99,6 +99,8 @@ export async function socialRoutes(app: FastifyInstance) {
     if (!loaded) throw notFound("Publicação não encontrada.");
     await requireSystemRole(user.id, loaded.post.system_id, "supervisor");
     if (loaded.post.status !== "draft") throw badRequest("Só rascunhos podem ser agendados.");
+    // Já postada por fora: a automação publicaria de novo nas mesmas redes
+    if (loaded.post.completed_at) throw badRequest("Esta publicação já foi confirmada como concluída. Desfaça a confirmação antes de agendar, para não postar duas vezes.");
     const errors = validatePost(loaded.post, loaded.targets);
     if (errors.length) throw badRequest(errors.join(" "));
     const inactive = loaded.targets.find((t) => t.social_accounts.status !== "active");
@@ -147,6 +149,8 @@ export async function socialRoutes(app: FastifyInstance) {
     if (!loaded) throw notFound("Publicação não encontrada.");
     await requireSystemRole(user.id, loaded.post.system_id, "supervisor");
     if (loaded.post.status !== "failed" && loaded.post.status !== "partial") throw badRequest("Nada para tentar de novo.");
+    // Já postada por fora: a automação publicaria de novo nas mesmas redes
+    if (loaded.post.completed_at) throw badRequest("Esta publicação já foi confirmada como concluída. Desfaça a confirmação antes de tentar de novo, para não postar duas vezes.");
     await db.from("posts").update({ status: "scheduled" }).eq("id", loaded.post.id);
     await schedulePublish(loaded.post.id, 0);
     await audit({ systemId: loaded.post.system_id, actorId: user.id, action: "post.retry", entity: "post", entityId: loaded.post.id });
