@@ -618,9 +618,10 @@ export function CalendarGrid({
                               }
                               title={`${multi ? `${p.system.name} · ` : ""}${p.confirmed ?? p.view.label} · ${p.caption || "Sem legenda"}${p.author ? ` · criada por ${p.author}` : ""}${draggable ? (movable ? " — arraste para mover (solte segurando Alt para duplicar)" : " — arraste para duplicar") : ""}`}
                             >
+                              {/* relative: prende o texto sr-only (absoluto) no corte; sem isso, legenda longa alarga a grade */}
                               <span
                                 className={cn(
-                                  "min-w-0 flex-1 truncate",
+                                  "relative min-w-0 flex-1 truncate",
                                   p.view.stage === "done" && "text-muted",
                                 )}
                               >
