@@ -90,7 +90,7 @@ export const HELP: Record<string, HelpEntry> = {
   "/publicacoes": {
     summary: "O calendário de conteúdo: monte fotos, vídeos, legendas e hashtags, e baixe ou publique nas redes.",
     steps: [
-      "Clique em um dia do calendário para criar o conteúdo daquela data.",
+      "Em “Horários”, defina quando você posta: cada horário vazio aparece com um X. Clique nele, ou em um dia, para criar.",
       "Sem rede conectada, ele fica salvo como rascunho para baixar e postar depois.",
       "Arraste para mudar de dia; use o ícone de cópia para duplicar.",
       "Com uma rede conectada em Canais, agende e a postagem sai sozinha.",

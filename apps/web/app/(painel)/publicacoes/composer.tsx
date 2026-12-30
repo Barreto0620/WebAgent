@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CalendarDays, Camera, CheckCircle2, Download, Globe, ImagePlus, Info, Loader2, Music2, Trash2, TriangleAlert, X } from "lucide-react";
-import { buildCaption, NETWORK_RULES, normalizeHashtag, validateForNetwork, type PostMedia, type SocialProvider } from "@webagent/shared";
+import { buildCaption, freePostingTimes, NETWORK_RULES, normalizeHashtag, validateForNetwork, type PostMedia, type SocialProvider } from "@webagent/shared";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { saveDraft, schedulePost } from "@/app/actions/posts";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import type { SlotChoices } from "@/lib/posting-slots";
 import { ContentDownloads, downloadOne } from "./content-downloads";
 import { downloadBaseName, localInputToIso } from "./shared";
 
@@ -39,6 +40,7 @@ export function Composer({
   timezone,
   initial,
   accounts,
+  slotChoices,
 }: {
   systemId: string;
   postId: string;
@@ -47,6 +49,8 @@ export function Composer({
   /** plannedAt: valor de datetime-local (AAAA-MM-DDTHH:mm) no fuso do sistema, ou "". */
   initial: { caption: string; hashtags: string[]; media: PostMedia[]; accountIds: string[]; plannedAt: string };
   accounts: ComposerAccount[];
+  /** Horários fixos do sistema, para escolher com um clique (null = não configurados) */
+  slotChoices: SlotChoices | null;
 }) {
   const supabase = getBrowserClient();
   const router = useRouter();
@@ -316,6 +320,7 @@ export function Composer({
               </span>
               <Input type="datetime-local" aria-label="Data e hora da publicação" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
             </label>
+            {slotChoices && <SlotPicker choices={slotChoices} value={scheduledAt} onPick={setScheduledAt} />}
             {scheduledAt && (
               <p className="flex items-center justify-between gap-2 text-xs text-muted">
                 <span className="inline-block first-letter:uppercase">{longDate.format(new Date(`${scheduledAt.slice(0, 10)}T12:00:00Z`))}</span>
@@ -364,6 +369,49 @@ export function Composer({
           </p>
         </Card>
       </div>
+    </div>
+  );
+}
+
+const slotDay = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "UTC" });
+
+/** Horários de postagem do sistema: um clique preenche, e os já ocupados no dia aparecem marcados. */
+function SlotPicker({ choices, value, onPick }: { choices: SlotChoices; value: string; onPick: (v: string) => void }) {
+  const day = value.slice(0, 10) || choices.next?.slice(0, 10) || choices.today;
+  const free = freePostingTimes(
+    choices.slots.times,
+    choices.taken.filter((t) => t.startsWith(day)).map((t) => t.slice(11, 16)),
+  );
+  const { next } = choices;
+  return (
+    <div className="flex flex-col gap-2">
+      <div role="group" aria-label="Horários de postagem" className="flex flex-wrap gap-2">
+        {choices.slots.times.map((t) => {
+          const on = value === `${day}T${t}`;
+          const busy = !free.includes(t);
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onPick(`${day}T${t}`)}
+              title={busy ? "Já tem conteúdo neste horário" : undefined}
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold tabular transition-colors",
+                on ? "border-primary bg-primary/12 text-primary" : "border-line hover:bg-surface-2",
+                busy && !on && "text-muted",
+              )}
+            >
+              {t} {busy && <span className="text-[11px] font-medium">ocupado</span>}
+            </button>
+          );
+        })}
+      </div>
+      {next && next !== value && (
+        <button type="button" onClick={() => onPick(next)} className="self-start text-xs font-semibold text-primary hover:underline">
+          Usar o próximo vazio: {slotDay.format(new Date(`${next.slice(0, 10)}T12:00:00Z`))} às {next.slice(11, 16)}
+        </button>
+      )}
     </div>
   );
 }

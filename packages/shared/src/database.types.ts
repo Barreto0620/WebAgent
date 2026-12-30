@@ -1047,6 +1047,39 @@ export type Database = {
           },
         ]
       }
+      posting_slots: {
+        Row: {
+          system_id: string
+          times: string[]
+          updated_at: string
+          updated_by: string | null
+          weekdays: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          system_id: string
+          times?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Update: {
+          system_id?: string
+          times?: string[]
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posting_slots_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: true
+            referencedRelation: "systems"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       posts: {
         Row: {
           caption: string

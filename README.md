@@ -52,7 +52,7 @@ Veja [docs/DEPLOY.md](docs/DEPLOY.md).
 | Automação | Boas-vindas, fora do horário, feriados, encerramento, CSAT, descadastro por SAIR/VOLTAR |
 | Contatos | Cadastro, etiquetas, consentimento com evidência, iniciar conversa |
 | Campanhas | Fila de lotes (planilhas) por número com data e hora, um lote por vez; intervalo aleatório, pausa em blocos, “digitando…”, horário livre e limite diário por lote; previsão de término |
-| Publicações | Instagram, Facebook e TikTok via APIs oficiais, calendário e agendamento; filtro com vários sistemas juntos e confirmação manual em etapas (A fazer → Programada → Concluída) ([guia](docs/REDES-SOCIAIS.md)) |
+| Publicações | Instagram, Facebook e TikTok via APIs oficiais, calendário e agendamento; horários fixos com X no que falta, filtro com vários sistemas juntos e confirmação manual em etapas (A fazer → Programada → Concluída) ([guia](docs/REDES-SOCIAIS.md)) |
 | Relatórios | 1ª resposta, resolução, CSAT, por atendente, exportação CSV |
 | Equipe | Contas, papéis (atendente, supervisor, administrador) por sistema |
 | LGPD | Cookies, pedidos do titular (15 dias), exportação, anonimização, retenção diária, auditoria |

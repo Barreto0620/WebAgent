@@ -3,7 +3,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { ArrowLeft } from "lucide-react";
+import { isPostingTime } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
+import { loadSlotChoices, suggestPlannedAt } from "@/lib/posting-slots";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Composer } from "../composer";
@@ -19,15 +21,19 @@ function parseDay(raw: string | undefined): string | null {
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw ? null : raw;
 }
 
-export default async function NovaPublicacaoPage({ searchParams }: { searchParams: Promise<{ data?: string; sistema?: string }> }) {
+export default async function NovaPublicacaoPage({ searchParams }: { searchParams: Promise<{ data?: string; hora?: string; sistema?: string }> }) {
   const { supabase, active, systems, roleIn } = await getSession();
   if (!active) redirect("/sistemas");
-  const { data, sistema } = await searchParams;
+  const { data, hora, sistema } = await searchParams;
   const options = systems.filter((s) => canManage(roleIn(s.id), "supervisor"));
   const system = options.find((s) => s.id === sistema) ?? options.find((s) => s.id === active.id);
   if (!system) redirect("/publicacoes");
   const day = parseDay(data);
-  const { data: accounts } = await supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", system.id).order("provider");
+  const [{ data: accounts }, choices] = await Promise.all([
+    supabase.from("social_accounts").select("id, provider, name, avatar_url, status").eq("system_id", system.id).order("provider"),
+    loadSlotChoices(supabase, system, { day }),
+  ]);
+  const plannedAt = suggestPlannedAt(choices, day, hora && isPostingTime(hora) ? hora : null);
   return (
     <div className="flex flex-col gap-6">
       <Link href={day ? `/publicacoes?m=${day.slice(0, 7)}` : "/publicacoes"} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted hover:text-fg">
@@ -64,7 +70,8 @@ export default async function NovaPublicacaoPage({ searchParams }: { searchParam
         systemId={system.id}
         postId={randomUUID()}
         timezone={system.timezone}
-        initial={{ caption: "", hashtags: [], media: [], accountIds: [], plannedAt: day ? `${day}T09:00` : "" }}
+        initial={{ caption: "", hashtags: [], media: [], accountIds: [], plannedAt }}
+        slotChoices={choices}
         accounts={accounts ?? []}
       />
     </div>

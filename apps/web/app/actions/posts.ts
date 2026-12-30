@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { POSTS_SYSTEMS_COOKIE } from "@webagent/shared";
+import { isPostingTime, MAX_POSTING_TIMES, normalizePostingTimes, POSTS_SYSTEMS_COOKIE, type PostingSlots } from "@webagent/shared";
 import { apiFetch } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 import { canManage, getSession } from "@/lib/session";
@@ -202,6 +202,27 @@ export async function setPostStage(id: string, stage: PostStage): Promise<Result
   }
   revalidatePath("/publicacoes");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+const slotsSchema = z.object({
+  times: z.array(z.string().refine(isPostingTime, "Horário inválido.")).max(MAX_POSTING_TIMES, `No máximo ${MAX_POSTING_TIMES} horários.`),
+  weekdays: z.array(z.number().int().min(0).max(6)).min(1, "Marque pelo menos um dia.").max(7),
+});
+
+/** Define os horários fixos de postagem do sistema. Lista vazia desliga a marcação do que falta. */
+export async function savePostingSlots(systemId: string, input: PostingSlots): Promise<Result> {
+  const parsed = slotsSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]!.message };
+  if (!z.uuid().safeParse(systemId).success) return { ok: false, error: "Dados inválidos." };
+  const [{ user }, system] = await Promise.all([getSession(), managedSystem(systemId)]);
+  if (!system) return { ok: false, error: "Sem permissão." };
+  const row = { times: normalizePostingTimes(parsed.data.times), weekdays: [...new Set(parsed.data.weekdays)].sort() };
+  const supabase = await createClient();
+  const { error } = await supabase.from("posting_slots").upsert({ system_id: system.id, ...row, updated_by: user.id });
+  if (error) return { ok: false, error: "Não foi possível salvar os horários." };
+  await supabase.rpc("log_audit", { p_system: system.id, p_action: "posting_slots.update", p_entity: "system", p_entity_id: system.id, p_metadata: row });
+  revalidatePath("/publicacoes");
   return { ok: true };
 }
 

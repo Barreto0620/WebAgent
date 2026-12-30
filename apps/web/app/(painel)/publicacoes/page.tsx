@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Circle, Plus } from "lucide-react";
+import { CalendarDays, Check, CheckCheck, ChevronLeft, ChevronRight, Circle, Plus, X } from "lucide-react";
 import { cookies } from "next/headers";
 import { POSTS_SYSTEMS_COOKIE, zonedParts } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
@@ -14,6 +14,8 @@ import { POST_STAGE, POST_STATUS, postView, type PostStatus } from "./shared";
 import { CalendarGrid, type CalendarPost } from "./calendar-grid";
 import { StageButton } from "./stage-control";
 import { SystemFilter } from "./system-filter";
+import { SlotsButton } from "./slots-dialog";
+import { loadPostingSlots } from "@/lib/posting-slots";
 import { formatStamp } from "@/components/activity-history";
 import { authorName, loadPeople } from "@/lib/people";
 
@@ -59,11 +61,12 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
   const prev = `${mo === 1 ? y - 1 : y}-${String(mo === 1 ? 12 : mo - 1).padStart(2, "0")}`;
   const next = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}`;
 
-  const [{ data: monthPosts, error: monthError }, { data: open, error: openError }, { data: accounts }] = await Promise.all([
+  const [{ data: monthPosts, error: monthError }, { data: open, error: openError }, { data: accounts }, slotsOf] = await Promise.all([
     supabase.from("posts").select(FIELDS).in("system_id", ids).or(`and(scheduled_at.gte.${from},scheduled_at.lt.${to}),and(published_at.gte.${from},published_at.lt.${to})`).order("scheduled_at").limit(1000),
     // Pendentes de qualquer mês: tudo que ainda depende de alguém
     supabase.from("posts").select(FIELDS).in("system_id", ids).in("status", ["draft", "failed", "partial"]).is("completed_at", null).order("scheduled_at", { nullsFirst: false }).limit(200),
     supabase.from("social_accounts").select("id").in("system_id", ids).limit(1),
+    loadPostingSlots(supabase, ids),
   ]);
   if (monthError || openError) throw new Error("Não foi possível carregar as publicações.");
 
@@ -76,6 +79,8 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
       ),
     ),
   );
+  const slotSystems = shown.map((s) => ({ id: s.id, name: s.name, color: s.color, slots: slotsOf.get(s.id) ?? null, manage: canEdit.has(s.id) }));
+  const usesSlots = slotSystems.some((s) => s.slots?.times.length);
   const people = new Map(everyone.flatMap((m) => [...m]));
   const now = Date.now();
   const enrich = (p: NonNullable<typeof monthPosts>[number]) => {
@@ -151,19 +156,25 @@ export default async function PublicacoesPage({ searchParams }: { searchParams: 
         <Card className="min-w-0 overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-3">
             <h2 className="font-display text-base font-bold first-letter:uppercase">{monthFmt.format(first)}</h2>
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
+              {manage && <SlotsButton systems={slotSystems.filter((s) => s.manage)} />}
               <Link href={`/publicacoes?m=${prev}`} className="grid size-8 place-items-center rounded-lg hover:bg-surface-2" aria-label="Mês anterior"><ChevronLeft className="size-4" /></Link>
               <Link href="/publicacoes" className="rounded-lg px-2.5 py-1.5 text-xs font-semibold hover:bg-surface-2">Hoje</Link>
               <Link href={`/publicacoes?m=${next}`} className="grid size-8 place-items-center rounded-lg hover:bg-surface-2" aria-label="Próximo mês"><ChevronRight className="size-4" /></Link>
             </div>
           </div>
-          <CalendarGrid year={y} month={mo} today={today} manage={manage} multi={multi} newQuery={newQuery && `&${newQuery}`} byDay={byDay} />
+          <CalendarGrid year={y} month={mo} today={today} manage={manage} multi={multi} newQuery={newQuery && `&${newQuery}`} slotSystems={slotSystems} byDay={byDay} />
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 text-[11px] text-muted">
             {LEGEND.map((k) => (
               <span key={k.label} className="inline-flex items-center gap-1.5">
                 <k.icon className={cn("size-3", k.color)} aria-hidden /> {k.label}
               </span>
             ))}
+            {usesSlots && (
+              <span className="inline-flex items-center gap-1.5">
+                <X className="size-3 text-gold" aria-hidden /> Falta conteúdo
+              </span>
+            )}
             {manage && <span className="ml-auto hidden sm:inline">Clique no círculo para confirmar · no dia para criar · arraste para mover</span>}
           </div>
         </Card>

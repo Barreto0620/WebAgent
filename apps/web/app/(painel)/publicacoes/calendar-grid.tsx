@@ -13,7 +13,13 @@ import {
   MoreHorizontal,
   MoveRight,
   Plus,
+  X,
 } from "lucide-react";
+import {
+  freePostingTimes,
+  postingTimesOn,
+  type PostingSlots,
+} from "@webagent/shared";
 import { duplicatePost, movePost } from "@/app/actions/posts";
 import { cn, initials } from "@/lib/utils";
 import {
@@ -27,6 +33,7 @@ import {
 } from "./shared";
 import { useStageChange } from "./stage-control";
 import {
+  addDays,
   canMove,
   MoveSheet,
   type MoveTarget,
@@ -48,6 +55,28 @@ export interface CalendarPost {
   /** Quem criou (null enquanto a cópia ainda está sendo criada) */
   author: string | null;
 }
+
+/** Horários fixos de cada sistema mostrado */
+export interface SlotSystem {
+  id: string;
+  name: string;
+  color: string;
+  manage: boolean;
+  slots: PostingSlots | null;
+}
+
+/** Horário de postagem que ainda está sem conteúdo */
+interface EmptySlot {
+  time: string;
+  system: SlotSystem;
+}
+
+type Row =
+  | { kind: "post"; time: string; post: CalendarPost }
+  | { kind: "empty"; time: string; slot: EmptySlot };
+
+const slotHref = (key: string, s: EmptySlot) =>
+  `/publicacoes/nova?data=${key}&hora=${s.time}&sistema=${s.system.id}`;
 
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MIME = "application/x-webagent-post";
@@ -78,6 +107,7 @@ export function CalendarGrid({
   manage,
   multi,
   newQuery,
+  slotSystems,
   byDay: initial,
 }: {
   year: number;
@@ -90,6 +120,7 @@ export function CalendarGrid({
   multi: boolean;
   /** Complemento do link de criação ("&sistema=…") quando o destino não é o sistema ativo */
   newQuery: string;
+  slotSystems: SlotSystem[];
   byDay: Record<string, CalendarPost[]>;
 }) {
   const router = useRouter();
@@ -109,8 +140,8 @@ export function CalendarGrid({
   >(null);
   /** Lista (celular): por padrão só dias com conteúdo + hoje */
   const [allDays, setAllDays] = useState(false);
-  /** Etapa mostrada (null = todas) */
-  const [stage, setStage] = useState<PostStage | null>(null);
+  /** Situação mostrada (null = todas; "empty" = só horários sem conteúdo) */
+  const [stage, setStage] = useState<PostStage | "empty" | null>(null);
   const [, start] = useTransition();
   const { pending: confirming, change: changeStage } = useStageChange(
     (id, to) =>
@@ -226,18 +257,72 @@ export function CalendarGrid({
     { length: daysInMonth },
     (_, i) => `${year}-${pad(month)}-${pad(i + 1)}`,
   );
+  /** Horários fixos ainda sem conteúdo. Só de hoje em diante: o que passou não tem mais o que preencher. */
+  const emptyOf = (key: string): EmptySlot[] =>
+    key < today
+      ? []
+      : slotSystems.flatMap((system) =>
+          system.slots
+            ? freePostingTimes(
+                postingTimesOn(system.slots, key),
+                (byDay[key] ?? [])
+                  .filter(
+                    (p) => p.system.id === system.id && p.status !== "canceled",
+                  )
+                  .map((p) => p.time ?? ""),
+              ).map((time) => ({ time, system }))
+            : [],
+        );
+  const shownEmpty = (key: string) =>
+    !stage || stage === "empty" ? emptyOf(key) : [];
+  /** Publicações e horários vazios do dia, na ordem do relógio */
+  const rowsOf = (key: string): Row[] =>
+    [
+      ...itemsOf(key).map((post): Row => ({
+        kind: "post",
+        time: post.time ?? "99",
+        post,
+      })),
+      ...shownEmpty(key).map((slot): Row => ({
+        kind: "empty",
+        time: slot.time,
+        slot,
+      })),
+    ].sort((a, b) => a.time.localeCompare(b.time));
+  const slotsPerDay = slotSystems.reduce(
+    (n, s) => n + (s.slots?.times.length ?? 0),
+    0,
+  );
+  /** Linhas por dia antes do "+N mais": cabe a grade de horários inteira, até 6 */
+  const maxRows = Math.min(6, Math.max(3, slotsPerDay));
+
+  // Celular: além dos dias com conteúdo, os próximos 7 que ainda têm horário vazio
+  const soon = addDays(today, 7);
   const listDays = allDays
     ? monthDays
-    : monthDays.filter((k) => itemsOf(k).length > 0 || (k === today && !stage));
+    : monthDays.filter(
+        (k) =>
+          itemsOf(k).length > 0 ||
+          (k === today && !stage) ||
+          ((stage === "empty" || k <= soon) && shownEmpty(k).length > 0),
+      );
 
   const monthPosts = monthDays.flatMap((k) => byDay[k] ?? []);
-  const tabs = [
+  const emptyCount = monthDays.reduce((n, k) => n + emptyOf(k).length, 0);
+  const tabs: {
+    key: PostStage | "empty" | null;
+    label: string;
+    count: number;
+  }[] = [
     { key: null, label: "Todas", count: monthPosts.length },
     ...POST_STAGES.map((k) => ({
       key: k,
       label: POST_STAGE[k].plural as string,
       count: monthPosts.filter((p) => p.view.stage === k).length,
     })),
+    ...(slotsPerDay || stage === "empty"
+      ? [{ key: "empty" as const, label: "Sem conteúdo", count: emptyCount }]
+      : []),
   ];
   const openSheet = (p: CalendarPost, from: string, mode?: SheetMode) =>
     setSheet({ id: p.id, caption: p.caption, status: p.status, from, mode });
@@ -266,7 +351,13 @@ export function CalendarGrid({
           </button>
         ))}
       </div>
+      {stage === "empty" && emptyCount === 0 && (
+        <p className="border-b border-line px-5 py-3 text-sm text-muted">
+          Nenhum horário vazio neste mês, de hoje em diante.
+        </p>
+      )}
       {stage &&
+        stage !== "empty" &&
         monthPosts.length > 0 &&
         !tabs.find((t) => t.key === stage)?.count && (
           <p className="border-b border-line px-5 py-3 text-sm text-muted">
@@ -284,6 +375,7 @@ export function CalendarGrid({
           )}
           {listDays.map((key) => {
             const items = itemsOf(key);
+            const empties = shownEmpty(key);
             const date = new Date(`${key}T12:00:00Z`);
             const isPast = key < today;
             return (
@@ -384,6 +476,55 @@ export function CalendarGrid({
                       </div>
                     );
                   })}
+                  {empties.length > 0 && (
+                    <ul
+                      className="flex flex-wrap gap-1.5"
+                      aria-label="Horários sem conteúdo"
+                    >
+                      {empties.map((s) => {
+                        const body = (
+                          <>
+                            <X
+                              className="size-4 shrink-0 text-gold"
+                              aria-hidden
+                            />
+                            <span className="tabular">{s.time}</span>
+                            {multi && (
+                              <span
+                                className="size-2 rounded-sm"
+                                style={{ background: s.system.color }}
+                                aria-hidden
+                              />
+                            )}
+                          </>
+                        );
+                        const style =
+                          "inline-flex h-11 items-center gap-1.5 rounded-lg border border-dashed border-gold/50 px-3 text-[13px] font-semibold";
+                        const name = `${multi ? `${s.system.name}, ` : ""}${s.time}: falta conteúdo`;
+                        return (
+                          <li key={`${s.system.id}-${s.time}`}>
+                            {s.system.manage ? (
+                              <Link
+                                href={slotHref(key, s)}
+                                className={cn(style, "hover:bg-gold/10")}
+                                aria-label={`${name}. Adicionar`}
+                              >
+                                {body}
+                              </Link>
+                            ) : (
+                              <span
+                                className={style}
+                                role="img"
+                                aria-label={name}
+                              >
+                                {body}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                   {manage && (
                     <Link
                       href={`/publicacoes/nova?data=${key}${newQuery}`}
@@ -396,7 +537,7 @@ export function CalendarGrid({
                       {items.length ? "Adicionar outro" : "Adicionar conteúdo"}
                     </Link>
                   )}
-                  {!manage && items.length === 0 && (
+                  {!manage && items.length === 0 && empties.length === 0 && (
                     <span className="pt-2 text-xs text-muted">
                       Nada neste dia.
                     </span>
@@ -429,13 +570,16 @@ export function CalendarGrid({
           ))}
           {cells.map((d, i) => {
             const key = d ? `${year}-${pad(month)}-${pad(d)}` : `x${i}`;
-            const items = d ? itemsOf(key) : [];
+            const rows = d ? rowsOf(key) : [];
             const isPast = Boolean(d) && key < today;
             const droppable = Boolean(d) && canDrop(key, copying);
             const blocked = Boolean(
               d && dragging && key !== dragging.from && !droppable,
             );
-            const visible = expanded === key ? items : items.slice(0, 3);
+            // "+1 mais" ocuparia o lugar da própria linha: só recolhe a partir de 2
+            const collapsible = rows.length > maxRows + 1;
+            const visible =
+              expanded === key || !collapsible ? rows : rows.slice(0, maxRows);
             return (
               <div
                 key={key}
@@ -530,7 +674,17 @@ export function CalendarGrid({
                       )}
                     </div>
                     <ul className="relative z-10 flex flex-col gap-1">
-                      {visible.map((p) => {
+                      {visible.map((row) => {
+                        if (row.kind === "empty")
+                          return (
+                            <EmptyRow
+                              key={`${row.slot.system.id}-${row.time}`}
+                              day={key}
+                              slot={row.slot}
+                              multi={multi}
+                            />
+                          );
+                        const p = row.post;
                         const temp = p.id.startsWith("tmp-");
                         const busy = temp || movingId === p.id;
                         const draggable = p.manage && !busy;
@@ -686,7 +840,7 @@ export function CalendarGrid({
                           </li>
                         );
                       })}
-                      {items.length > 3 && (
+                      {collapsible && (
                         <li>
                           <button
                             type="button"
@@ -697,7 +851,7 @@ export function CalendarGrid({
                           >
                             {expanded === key
                               ? "Mostrar menos"
-                              : `+${items.length - 3} mais`}
+                              : `+${rows.length - maxRows} mais`}
                           </button>
                         </li>
                       )}
@@ -725,5 +879,55 @@ export function CalendarGrid({
         />
       )}
     </>
+  );
+}
+
+/** Horário fixo sem conteúdo: tracejado com X em âmbar (falta algo, não é erro). Clique cria já com dia e hora. */
+function EmptyRow({
+  day,
+  slot,
+  multi,
+}: {
+  day: string;
+  slot: EmptySlot;
+  multi: boolean;
+}) {
+  const { system, time } = slot;
+  const where = `${multi ? `${system.name}, ` : ""}${cellLabel.format(new Date(`${day}T12:00:00Z`))} às ${time}`;
+  const style = multi
+    ? { boxShadow: `inset 3px 0 0 ${system.color}` }
+    : undefined;
+  const base =
+    "flex min-h-6 items-center gap-1 rounded border border-dashed border-gold/45 py-0.5 pr-1.5 pl-[5px] text-[11px] text-muted";
+  const body = (
+    <>
+      <X className="size-3.5 shrink-0 text-gold" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">
+        {time} {system.manage ? "Adicionar" : "Vazio"}
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {system.manage ? (
+        <Link
+          href={slotHref(day, slot)}
+          draggable={false}
+          className={cn(
+            base,
+            "transition-colors hover:border-gold hover:bg-gold/10 hover:text-fg",
+          )}
+          style={style}
+          title={`Falta conteúdo: ${where}. Clique para adicionar`}
+          aria-label={`Falta conteúdo: ${where}. Adicionar`}
+        >
+          {body}
+        </Link>
+      ) : (
+        <span className={base} style={style} title={`Falta conteúdo: ${where}`}>
+          {body}
+        </span>
+      )}
+    </li>
   );
 }

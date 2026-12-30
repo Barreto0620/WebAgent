@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { z } from "zod";
 import { buildCaption, zonedParts, type PostMedia } from "@webagent/shared";
 import { canManage, getSession } from "@/lib/session";
+import { loadSlotChoices } from "@/lib/posting-slots";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -74,6 +75,7 @@ export default async function PublicacaoPage({ params }: { params: Promise<{ id:
         {author}
         {stageCard}
         <Composer
+          slotChoices={await loadSlotChoices(supabase, system, { day: plannedAt.slice(0, 10) || null, excludeId: post.id })}
           systemId={system.id}
           postId={post.id}
           timezone={system.timezone}
